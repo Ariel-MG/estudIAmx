@@ -8,7 +8,9 @@ export type IconName =
   | 'sun'
   | 'moon'
   | 'back'
-  | 'close';
+  | 'close'
+  | 'pattern'
+  | 'check';
 
 interface IconProps {
   name: IconName;
@@ -41,6 +43,15 @@ const ICON_PATHS: Record<IconName, React.ReactNode> = {
   moon: <path d="M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5Z" />,
   back: <path d="m14 6-6 6 6 6M8 12h12" />,
   close: <path d="M18 6 6 18M6 6l12 12" />,
+  pattern: (
+    <>
+      <circle cx="6" cy="18" r="2" />
+      <circle cx="12" cy="6" r="2" />
+      <circle cx="18" cy="18" r="2" />
+      <path d="M7.5 16.5 11 8M13 8l3.5 8.5" />
+    </>
+  ),
+  check: <path d="m5 12 4.5 4.5L19 7" />,
 };
 
 export function Icon({ name, className = 'ico' }: IconProps) {

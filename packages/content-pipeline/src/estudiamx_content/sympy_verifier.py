@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sympy as sp
 
-from estudiamx_content.catalog import TEMAS_CANONICOS
+from estudiamx_content.catalog import TODOS_LOS_TEMAS
 from estudiamx_content.models import Layer1Result, ReactivoDraft, SympyCheckSpec
 
 
@@ -101,7 +101,7 @@ def verificar_reactivo_sympy(
     exigir_en_ciencias_exactas: bool = True,
 ) -> Layer1Result:
     """Ejecuta la Capa 1 (SymPy) sobre un ReactivoDraft."""
-    tema = TEMAS_CANONICOS.get(reactivo.tema_slug)
+    tema = TODOS_LOS_TEMAS.get(reactivo.tema_slug)
     es_exacta = tema.es_ciencia_exacta if tema is not None else False
 
     if reactivo.sympy_spec is None:

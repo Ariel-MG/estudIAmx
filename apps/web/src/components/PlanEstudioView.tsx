@@ -10,6 +10,7 @@ import {
   PlanCalendarioResponse,
   TipoBloqueEstudio,
 } from '../types/plan';
+import { PatronesAjustesPanel } from './PatronesAjustesPanel';
 
 interface PlanEstudioViewProps {
   accessToken: string;
@@ -552,6 +553,13 @@ export function PlanEstudioView({
           ))}
         </ul>
       </section>
+
+      <PatronesAjustesPanel
+        mode="reajustes"
+        accessToken={accessToken}
+        apiClient={apiClient}
+        onPlanUpdated={() => void loadPlan()}
+      />
 
       <section className="detail-grid" aria-labelledby="calendario-heading">
         <div className="detail-topbar">

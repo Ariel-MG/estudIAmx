@@ -90,6 +90,16 @@ export const DESTINATIONS: DestinationConfig[] = [
           'Conserva el formato nativo de cada Institución (4 incisos en UNAM/IPN, 5 incisos en UAM).',
         ],
       },
+      {
+        id: 'practica-simulacro',
+        title: 'Simulacro por Institución',
+        subtitle: 'Cronometrado · Formato oficial',
+        statusLabel: 'Planeado',
+        statusKind: 'planned',
+        summary:
+          'Simulacro completo con reloj oficial, mapa de respuestas, bandera de revisión y resumen desacoplado.',
+        details: [],
+      },
     ],
   },
   {

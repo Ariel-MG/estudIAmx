@@ -24,6 +24,12 @@ import {
   ResponderRepasoErrorResponse,
 } from './errores';
 import {
+  ConfirmarRevisionResponse,
+  MicroAjusteResponse,
+  PatronesYReajustesResponse,
+  ReajustePlanItem,
+} from './patrones';
+import {
   AplicarAntiDeudaResponse,
   CalendarioSemanal,
   CompletarBloquePayload,
@@ -45,6 +51,13 @@ import {
   SincronizarIntentoItem,
   SincronizarIntentosResponse,
 } from './practica';
+import {
+  FinalizarSimulacroPayload,
+  FinalizarSimulacroResponse,
+  IniciarSimulacroResponse,
+  ProgresoSimulacroPayload,
+  SimulacroHistorialItem,
+} from './simulacro';
 
 export type TemaPreferido = 'claro' | 'oscuro';
 
@@ -176,4 +189,27 @@ export interface ApiClient {
     accessToken: string,
     payload: ResponderRepasoErrorPayload,
   ): Promise<ResponderRepasoErrorResponse>;
+  listarSimulacros(accessToken: string): Promise<SimulacroHistorialItem[]>;
+  iniciarSimulacro(
+    accessToken: string,
+    payload: { objetivo_id?: string; examen_id?: string },
+  ): Promise<IniciarSimulacroResponse>;
+  guardarProgresoSimulacro(
+    accessToken: string,
+    simulacroId: string,
+    payload: ProgresoSimulacroPayload,
+  ): Promise<{ ok?: boolean }>;
+  finalizarSimulacro(
+    accessToken: string,
+    simulacroId: string,
+    payload: FinalizarSimulacroPayload,
+  ): Promise<FinalizarSimulacroResponse>;
+  getPatronesYReajustes(accessToken: string): Promise<PatronesYReajustesResponse>;
+  ejecutarMicroAjusteSemanal(accessToken: string): Promise<MicroAjusteResponse>;
+  proponerRevisionEstructural(accessToken: string): Promise<ReajustePlanItem>;
+  confirmarRevisionEstructural(
+    accessToken: string,
+    reajusteId: string,
+    confirmar: boolean,
+  ): Promise<ConfirmarRevisionResponse>;
 }

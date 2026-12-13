@@ -337,6 +337,7 @@ def _build_topic_queue(
     *,
     hoy: date,
     dominio_temas: dict[UUID, float] | None = None,
+    prerrequisitos_por_tema: dict[UUID, list[UUID]] | None = None,
 ) -> list[_CandidatoTema]:
     principales = [o for o in objetivos if o.prioridad == "principal"] or objetivos
     secundarios = [o for o in objetivos if o.prioridad == "secundario"] if any(
@@ -345,6 +346,14 @@ def _build_topic_queue(
 
     mat_ids_principales = {m.materia_id for o in principales for m in o.materias}
     dom_map = dominio_temas or {}
+    prereq_map = prerrequisitos_por_tema or {}
+
+    def is_locked_by_prereq(tema_id: UUID) -> bool:
+        """Candado de prerrequisitos: retiene Temas dependientes cuyo prerrequisito tiene dominio < 0.50."""
+        prereqs = prereq_map.get(tema_id, [])
+        if not prereqs:
+            return False
+        return any(dom_map.get(pid, 0.0) < 0.50 for pid in prereqs)
 
     def is_imminent(obj: ObjetivoPlanInput) -> bool:
         if obj.fecha_examen is None:
@@ -363,6 +372,8 @@ def _build_topic_queue(
                 base_peso = float(_NIVEL_PESO.get(autopercepcion.get(mat.materia_id, "regular"), 1))
                 if mat.temas:
                     for tema in sorted(mat.temas, key=lambda t: (t.orden, t.nombre)):
+                        if is_locked_by_prereq(tema.tema_id):
+                            continue
                         key = (mat.materia_id, tema.tema_id)
                         if key in seen_keys:
                             continue
@@ -455,6 +466,8 @@ def generar_plan_y_calendario(
     cuota_practica_semanal_min: int,
     autopercepcion: dict[UUID, NivelAutopercepcion],
     dominio_temas: dict[UUID, float] | None = None,
+    prerrequisitos_por_tema: dict[UUID, list[UUID]] | None = None,
+    temas_estancados: set[UUID] | None = None,
     arranque_ligero: bool = False,
 ) -> PlanGenerado:
     if not objetivos:
@@ -567,7 +580,33 @@ def generar_plan_y_calendario(
         autopercepcion,
         hoy=hoy,
         dominio_temas=dominio_temas,
+        prerrequisitos_por_tema=prerrequisitos_por_tema,
     )
+    estancados_set = temas_estancados or set()
+    ultimo_dia_tema: dict[UUID, int] = {}
+
+    def pick_candidate(start_cursor: int, dia: int, *, prefer_short_only: bool) -> tuple[_CandidatoTema | None, int]:
+        if not topic_queue:
+            return None, start_cursor
+        n = len(topic_queue)
+        for offset in range(n):
+            cand = topic_queue[(start_cursor + offset) % n]
+            tid = cand.tema_id
+            if tid is not None and tid in estancados_set:
+                # Rotación espaciada anti-agotamiento: dosis cortas y mínimo 2 días entre apariciones
+                if not prefer_short_only:
+                    continue
+                prev_day = ultimo_dia_tema.get(tid)
+                if prev_day is not None and abs(dia - prev_day) < 2:
+                    continue
+            if tid is not None:
+                ultimo_dia_tema[tid] = dia
+            return cand, start_cursor + offset + 1
+        # Fallback si todos están estancados: devolver el siguiente disponible
+        cand = topic_queue[start_cursor % n]
+        if cand.tema_id is not None:
+            ultimo_dia_tema[cand.tema_id] = dia
+        return cand, start_cursor + 1
 
     dias_arranque_ligero: set[date] = (
         {hoy, hoy + timedelta(days=1), hoy + timedelta(days=2)} if arranque_ligero else set()
@@ -588,9 +627,8 @@ def generar_plan_y_calendario(
             continue
         used_slot_indices.add(idx)
         teoricos_por_fecha[fecha_bloque] = teoricos_por_fecha.get(fecha_bloque, 0) + 1
-        if topic_queue:
-            cand = topic_queue[short_cursor % len(topic_queue)]
-            short_cursor += 1
+        cand, short_cursor = pick_candidate(short_cursor, dia, prefer_short_only=True)
+        if cand is not None:
             raw_bloques.append(
                 (
                     dia,
@@ -647,9 +685,8 @@ def generar_plan_y_calendario(
             continue
         used_slot_indices.add(idx)
         teoricos_por_fecha[fecha_bloque] = teoricos_por_fecha.get(fecha_bloque, 0) + 1
-        if topic_queue:
-            cand = topic_queue[long_cursor % len(topic_queue)]
-            long_cursor += 1
+        cand, long_cursor = pick_candidate(long_cursor, dia, prefer_short_only=False)
+        if cand is not None:
             raw_bloques.append(
                 (
                     dia,

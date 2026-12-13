@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from estudiamx_api.errores_ops import PostgresErroresOpsMixin
+from estudiamx_api.patrones_ops import PostgresPatronesOpsMixin
 from estudiamx_api.planner import (
     ComponentePracticoPlanInput,
     DisponibilidadSlot,
@@ -35,6 +36,7 @@ from estudiamx_api.schemas import (
     CompletarDiagnosticoRequest,
     CompletarDiagnosticoResponse,
     ComponentePracticoOut,
+    ConfirmarRevisionResponse,
     CrearPuntoControlRequest,
     CuadernoErroresResponse,
     DatabaseHealthStatus,
@@ -46,20 +48,29 @@ from estudiamx_api.schemas import (
     ExamenDetalleOut,
     FasePlanOut,
     FichaConceptoOut,
+    FinalizarSimulacroRequest,
+    FinalizarSimulacroResponse,
     IniciarDiagnosticoResponse,
     IniciarPracticaRequest,
     IniciarPracticaResponse,
     IniciarRepasoErroresResponse,
+    IniciarSimulacroRequest,
+    IniciarSimulacroResponse,
     InstitucionOut,
     IntentoPracticaRequest,
     IntentoPracticaResponse,
     MateriaTaxonomiaOut,
+    MicroAjusteResponse,
     MoverBloqueRequest,
     ObjetivoAdmisionOut,
+    PatronesYReajustesResponse,
     PlanConCalendarioResponse,
     PlanEstudioOut,
     PresentarObjetivoResponse,
+    ProgresoSimulacroRequest,
+    ProgresoSimulacroResponse,
     PuntoControlOut,
+    ReajustePlanOut,
     RecalcularPausaResponse,
     RepartoObjetivosOut,
     ReportarReactivoRequest,
@@ -72,10 +83,12 @@ from estudiamx_api.schemas import (
     SeccionTeoricaOut,
     SesionLibreRequest,
     SesionLibreResponse,
+    SimulacroResumenOut,
     SincronizarIntentosRequest,
     SincronizarIntentosResponse,
     TemaTaxonomiaOut,
 )
+from estudiamx_api.simulacros_ops import PostgresSimulacrosOpsMixin
 from estudiamx_api.study_ops import PostgresStudyOpsMixin
 
 
@@ -231,6 +244,36 @@ class AspiranteRepository(Protocol):
     def responder_repaso_error(
         self, aspirante_id: UUID, req: ResponderRepasoErrorRequest
     ) -> ResponderRepasoErrorResponse | None: ...
+
+    def iniciar_simulacro(
+        self, aspirante_id: UUID, req: IniciarSimulacroRequest
+    ) -> IniciarSimulacroResponse | None: ...
+
+    def guardar_progreso_simulacro(
+        self,
+        aspirante_id: UUID,
+        simulacro_id: UUID,
+        req: ProgresoSimulacroRequest,
+    ) -> ProgresoSimulacroResponse | None: ...
+
+    def finalizar_simulacro(
+        self,
+        aspirante_id: UUID,
+        simulacro_id: UUID,
+        req: FinalizarSimulacroRequest,
+    ) -> FinalizarSimulacroResponse | None: ...
+
+    def listar_simulacros(self, aspirante_id: UUID) -> list[SimulacroResumenOut]: ...
+
+    def get_patrones_y_reajustes(self, aspirante_id: UUID) -> PatronesYReajustesResponse: ...
+
+    def ejecutar_micro_ajuste_semanal(self, aspirante_id: UUID) -> MicroAjusteResponse | None: ...
+
+    def proponer_revision_estructural(self, aspirante_id: UUID) -> ReajustePlanOut | None: ...
+
+    def confirmar_revision_estructural(
+        self, aspirante_id: UUID, reajuste_id: UUID, *, confirmar: bool
+    ) -> ConfirmarRevisionResponse | None: ...
 
     def close(self) -> None: ...
 
@@ -470,12 +513,54 @@ class InMemoryAspiranteRepository:
     ) -> ResponderRepasoErrorResponse | None:
         return None
 
+    def iniciar_simulacro(
+        self, _aspirante_id: UUID, _req: IniciarSimulacroRequest
+    ) -> IniciarSimulacroResponse | None:
+        return None
+
+    def guardar_progreso_simulacro(
+        self,
+        _aspirante_id: UUID,
+        _simulacro_id: UUID,
+        _req: ProgresoSimulacroRequest,
+    ) -> ProgresoSimulacroResponse | None:
+        return None
+
+    def finalizar_simulacro(
+        self,
+        _aspirante_id: UUID,
+        _simulacro_id: UUID,
+        _req: FinalizarSimulacroRequest,
+    ) -> FinalizarSimulacroResponse | None:
+        return None
+
+    def listar_simulacros(self, _aspirante_id: UUID) -> list[SimulacroResumenOut]:
+        return []
+
+    def get_patrones_y_reajustes(self, _aspirante_id: UUID) -> PatronesYReajustesResponse:
+        return PatronesYReajustesResponse(patrones_activos=[], patrones_resueltos=[])
+
+    def ejecutar_micro_ajuste_semanal(self, _aspirante_id: UUID) -> MicroAjusteResponse | None:
+        return None
+
+    def proponer_revision_estructural(self, _aspirante_id: UUID) -> ReajustePlanOut | None:
+        return None
+
+    def confirmar_revision_estructural(
+        self, _aspirante_id: UUID, _reajuste_id: UUID, *, confirmar: bool
+    ) -> ConfirmarRevisionResponse | None:
+        return None
+
     def close(self) -> None:
         return None
 
 
 class PostgresAspiranteRepository(
-    PostgresStudyOpsMixin, PostgresPracticaOpsMixin, PostgresErroresOpsMixin
+    PostgresStudyOpsMixin,
+    PostgresPracticaOpsMixin,
+    PostgresErroresOpsMixin,
+    PostgresSimulacrosOpsMixin,
+    PostgresPatronesOpsMixin,
 ):
     """Repositorio PostgreSQL/Supabase para pilot_whitelist, aspirantes y catálogo académico."""
 
@@ -1258,6 +1343,25 @@ class PostgresAspiranteRepository(
             )
             dominio_map = {r[0]: float(r[1]) for r in cur.fetchall()}
 
+        prereqs_map: dict[UUID, list[UUID]] = {}
+        cur.execute("SELECT tema_id, prerrequisito_id FROM public.tema_prerrequisitos")
+        for tid, pid in cur.fetchall():
+            prereqs_map.setdefault(tid, []).append(pid)
+
+        estancados_set: set[UUID] = set()
+        cur.execute("SELECT to_regclass('public.patrones_fallo')")
+        has_pf = cur.fetchone()
+        if has_pf and has_pf[0] is not None:
+            cur.execute(
+                """
+                SELECT DISTINCT tema_id
+                FROM public.patrones_fallo
+                WHERE aspirante_id = %s AND estado = 'activo' AND tema_id IS NOT NULL
+                """,
+                (aspirante_id,),
+            )
+            estancados_set = {r[0] for r in cur.fetchall()}
+
         plan_gen = generar_plan_y_calendario(
             hoy=hoy,
             objetivos=objetivos_input,
@@ -1265,6 +1369,8 @@ class PostgresAspiranteRepository(
             cuota_practica_semanal_min=cuota_practica,
             autopercepcion=autopercepcion_map,
             dominio_temas=dominio_map or None,
+            prerrequisitos_por_tema=prereqs_map if dominio_map else None,
+            temas_estancados=estancados_set or None,
             arranque_ligero=arranque_ligero,
         )
 

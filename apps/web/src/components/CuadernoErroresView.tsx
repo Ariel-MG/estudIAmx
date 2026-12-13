@@ -13,13 +13,19 @@ import {
   ResponderRepasoErrorResponse,
 } from '../types/errores';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
+import { PatronesAjustesPanel } from './PatronesAjustesPanel';
 
 interface CuadernoErroresViewProps {
   accessToken: string;
   apiClient: ApiClient;
+  onStartPractica?: (launch: { temaId: string; bloqueId?: string | null }) => void;
 }
 
-export function CuadernoErroresView({ accessToken, apiClient }: CuadernoErroresViewProps) {
+export function CuadernoErroresView({
+  accessToken,
+  apiClient,
+  onStartPractica,
+}: CuadernoErroresViewProps) {
   const [data, setData] = useState<ErroresListResponse | null>(null);
   const [materias, setMaterias] = useState<MateriaTaxonomiaCatalogo[]>([]);
   const [instituciones, setInstituciones] = useState<InstitucionCatalogo[]>([]);
@@ -366,6 +372,13 @@ export function CuadernoErroresView({ accessToken, apiClient }: CuadernoErroresV
           </button>
         </div>
       </section>
+
+      <PatronesAjustesPanel
+        mode="patrones"
+        accessToken={accessToken}
+        apiClient={apiClient}
+        onStartPractica={onStartPractica}
+      />
 
       <section className="card detail-grid" aria-labelledby="filtros-errores-heading">
         <h3 id="filtros-errores-heading">Filtrar entradas</h3>

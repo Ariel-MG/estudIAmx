@@ -10,6 +10,7 @@ import { EntrevistaInicial } from './EntrevistaInicial';
 import { Icon, IconName } from './Icon';
 import { PlanEstudioView } from './PlanEstudioView';
 import { PracticaFocusView } from './PracticaFocusView';
+import { SimulacroView } from './SimulacroView';
 
 interface CuentaShellProps {
   profile: AspirantePerfil;
@@ -240,8 +241,23 @@ export function CuentaShell({
               onFocusChange={setInFocusMode}
               onLaunchConsumed={() => setPendingPracticaLaunch(null)}
             />
+          ) : selectedItem.id === 'practica-simulacro' ? (
+            <SimulacroView
+              accessToken={accessToken}
+              apiClient={apiClient}
+              onFocusChange={setInFocusMode}
+            />
           ) : selectedItem.id === 'errores-cola' ? (
-            <CuadernoErroresView accessToken={accessToken} apiClient={apiClient} />
+            <CuadernoErroresView
+              accessToken={accessToken}
+              apiClient={apiClient}
+              onStartPractica={(launch) => {
+                setPendingPracticaLaunch(launch);
+                setActiveDestId('practica');
+                setSelectedItemByDest((prev) => ({ ...prev, practica: 'practica-libre' }));
+                setShowMaster(false);
+              }}
+            />
           ) : (
             <article className="card detail-grid">
               <div className="detail-topbar">

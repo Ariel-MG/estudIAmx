@@ -32,6 +32,8 @@ from estudiamx_api.schemas import (
     CompletarBloqueResponse,
     CompletarDiagnosticoRequest,
     CompletarDiagnosticoResponse,
+    ConfirmarRevisionRequest,
+    ConfirmarRevisionResponse,
     CrearPuntoControlRequest,
     CuadernoErroresResponse,
     DiagnosticoResumenResponse,
@@ -42,21 +44,30 @@ from estudiamx_api.schemas import (
     ExamenDetalleOut,
     FechaReferenciaRequest,
     FichaConceptoOut,
+    FinalizarSimulacroRequest,
+    FinalizarSimulacroResponse,
     HealthResponse,
     IniciarDiagnosticoResponse,
     IniciarPracticaRequest,
     IniciarPracticaResponse,
     IniciarRepasoErroresRequest,
     IniciarRepasoErroresResponse,
+    IniciarSimulacroRequest,
+    IniciarSimulacroResponse,
     InstitucionOut,
     IntentoPracticaRequest,
     IntentoPracticaResponse,
     MateriaTaxonomiaOut,
+    MicroAjusteResponse,
     MoverBloqueRequest,
+    PatronesYReajustesResponse,
     PlanConCalendarioResponse,
     PresentarObjetivoResponse,
+    ProgresoSimulacroRequest,
+    ProgresoSimulacroResponse,
     PuntoControlOut,
     RazonEntradaError,
+    ReajustePlanOut,
     RecalcularPausaResponse,
     ReportarReactivoRequest,
     ReportarReactivoResponse,
@@ -66,6 +77,7 @@ from estudiamx_api.schemas import (
     ResponderRepasoErrorResponse,
     SesionLibreRequest,
     SesionLibreResponse,
+    SimulacroResumenOut,
     SincronizarIntentosRequest,
     SincronizarIntentosResponse,
 )
@@ -692,6 +704,145 @@ def create_app(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Entrada de error o Reactivo no encontrado.",
+            )
+        return res
+
+    # -----------------------------------------------------------------------
+    # Ticket 12: Simulacros completos por Institución y revisión desacoplada
+    # -----------------------------------------------------------------------
+    @app.get(
+        "/api/v1/simulacros",
+        response_model=list[SimulacroResumenOut],
+        tags=["simulacros"],
+    )
+    def listar_simulacros(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> list[SimulacroResumenOut]:
+        return repo.listar_simulacros(claims.sub)
+
+    @app.post(
+        "/api/v1/simulacros/iniciar",
+        response_model=IniciarSimulacroResponse,
+        tags=["simulacros"],
+    )
+    def iniciar_simulacro(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+        payload: IniciarSimulacroRequest | None = None,
+    ) -> IniciarSimulacroResponse:
+        res = repo.iniciar_simulacro(claims.sub, payload or IniciarSimulacroRequest())
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Examen de admisión no encontrado o sin reactivos publicados.",
+            )
+        return res
+
+    @app.patch(
+        "/api/v1/simulacros/{simulacro_id}/progreso",
+        response_model=ProgresoSimulacroResponse,
+        tags=["simulacros"],
+    )
+    def guardar_progreso_simulacro(
+        simulacro_id: UUID,
+        payload: ProgresoSimulacroRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> ProgresoSimulacroResponse:
+        res = repo.guardar_progreso_simulacro(claims.sub, simulacro_id, payload)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Simulacro no encontrado.",
+            )
+        return res
+
+    @app.post(
+        "/api/v1/simulacros/{simulacro_id}/finalizar",
+        response_model=FinalizarSimulacroResponse,
+        tags=["simulacros"],
+    )
+    def finalizar_simulacro(
+        simulacro_id: UUID,
+        payload: FinalizarSimulacroRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> FinalizarSimulacroResponse:
+        res = repo.finalizar_simulacro(claims.sub, simulacro_id, payload)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Simulacro no encontrado.",
+            )
+        return res
+
+    # -----------------------------------------------------------------------
+    # Ticket 13: Patrones de fallo, intervenciones y reajuste en dos velocidades
+    # -----------------------------------------------------------------------
+    @app.get(
+        "/api/v1/patrones",
+        response_model=PatronesYReajustesResponse,
+        tags=["patrones"],
+    )
+    def get_patrones(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> PatronesYReajustesResponse:
+        return repo.get_patrones_y_reajustes(claims.sub)
+
+    @app.post(
+        "/api/v1/plan/micro-ajuste-semanal",
+        response_model=MicroAjusteResponse,
+        tags=["patrones"],
+    )
+    def ejecutar_micro_ajuste_semanal(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> MicroAjusteResponse:
+        res = repo.ejecutar_micro_ajuste_semanal(claims.sub)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Completa tu Entrevista inicial antes de ejecutar el micro-ajuste.",
+            )
+        return res
+
+    @app.post(
+        "/api/v1/plan/revision-estructural",
+        response_model=ReajustePlanOut,
+        tags=["patrones"],
+    )
+    def proponer_revision_estructural(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> ReajustePlanOut:
+        res = repo.proponer_revision_estructural(claims.sub)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No existe un Plan de estudio activo para revisar.",
+            )
+        return res
+
+    @app.post(
+        "/api/v1/plan/revision-estructural/{reajuste_id}/confirmar",
+        response_model=ConfirmarRevisionResponse,
+        tags=["patrones"],
+    )
+    def confirmar_revision_estructural(
+        reajuste_id: UUID,
+        payload: ConfirmarRevisionRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> ConfirmarRevisionResponse:
+        res = repo.confirmar_revision_estructural(
+            claims.sub, reajuste_id, confirmar=payload.confirmar
+        )
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Propuesta de revisión estructural no encontrada.",
             )
         return res
 

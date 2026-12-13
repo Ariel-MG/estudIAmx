@@ -674,3 +674,168 @@ class ResponderRepasoErrorResponse(BaseModel):
     explicacion_elegida_md: str
     explicacion_correcta_md: str
     desarrollo_paso_a_paso_md: str
+
+
+# ---------------------------------------------------------------------------
+# Ticket 12: Simulacros completos por Institución y revisión desacoplada
+# ---------------------------------------------------------------------------
+EstadoSimulacro = Literal["en_curso", "finalizado", "corte_automatico"]
+
+
+class IniciarSimulacroRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    objetivo_id: UUID | None = None
+    examen_id: UUID | None = None
+
+
+class ReactivoSimulacroOut(BaseModel):
+    id: UUID
+    orden: int
+    tema_id: UUID
+    materia_id: UUID
+    materia_nombre: str
+    enunciado_md: str
+    estimulo_tipo: str
+    estimulo_contenido: str | None = None
+    opciones: list[OpcionDiagnosticoOut]
+
+
+class FrescuraResumenOut(BaseModel):
+    nunca_vistos: int
+    variaciones: int
+    reutilizados: int
+
+
+class IniciarSimulacroResponse(BaseModel):
+    simulacro_id: UUID
+    examen_id: UUID
+    examen_nombre: str
+    institucion_nombre: str
+    num_incisos: int
+    duracion_oficial_min: int
+    total_reactivos: int
+    iniciado_at: datetime
+    expira_at: datetime
+    reactivos: list[ReactivoSimulacroOut]
+    frescura_resumen: FrescuraResumenOut
+
+
+class PausaEmergenciaInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    motivo: str | None = Field(default=None, max_length=240)
+    timestamp: str | None = None
+
+
+class ProgresoSimulacroRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    respuestas: dict[str, str] | None = None
+    banderas_revision: list[str] | None = None
+    pausa_emergencia: PausaEmergenciaInput | None = None
+
+
+class ProgresoSimulacroResponse(BaseModel):
+    simulacro_id: UUID
+    respuestas_guardadas: dict[str, str]
+    banderas_revision: list[str]
+    pausas_emergencia: list[dict[str, Any]]
+
+
+class FinalizarSimulacroRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    respuestas: dict[str, str] = Field(default_factory=dict)
+    tiempos_por_reactivo: dict[str, int] | None = None
+    corte_por_tiempo: bool = False
+
+
+class DesgloseMateriaSimulacroOut(BaseModel):
+    materia_id: UUID
+    materia_nombre: str
+    aciertos: int
+    total: int
+    porcentaje: float
+
+
+class FinalizarSimulacroResponse(BaseModel):
+    simulacro_id: UUID
+    estado: EstadoSimulacro
+    aciertos: int
+    total_reactivos: int
+    porcentaje_aciertos: float
+    puntaje_ponderado: float | None = None
+    detalle_ponderacion: dict[str, Any] = Field(default_factory=dict)
+    pausas_emergencia: list[dict[str, Any]] = Field(default_factory=list)
+    desglose_materias: list[DesgloseMateriaSimulacroOut] = Field(default_factory=list)
+    errores_enviados_cuaderno: int = 0
+
+
+class SimulacroResumenOut(BaseModel):
+    simulacro_id: UUID
+    examen_id: UUID
+    examen_nombre: str
+    institucion_nombre: str
+    estado: EstadoSimulacro
+    total_reactivos: int
+    aciertos: int | None = None
+    porcentaje_aciertos: float | None = None
+    puntaje_ponderado: float | None = None
+    iniciado_at: datetime
+    finalizado_at: datetime | None = None
+
+
+# ---------------------------------------------------------------------------
+# Ticket 13: Patrones de fallo, intervenciones y reajuste en dos velocidades
+# ---------------------------------------------------------------------------
+class PatronFalloOut(BaseModel):
+    id: UUID
+    tema_id: UUID | None = None
+    tema_nombre: str | None = None
+    materia_id: UUID
+    materia_nombre: str
+    razon: RazonEntradaError
+    alcance: Literal["tema_razon", "materia_razon"]
+    estado: Literal["activo", "resuelto"]
+    conteo_errores: int
+    intervencion_tipo: str
+    intervencion_texto: str
+    practicas_exitosas_consecutivas: int
+    detectado_at: datetime
+    resuelto_at: datetime | None = None
+
+
+class ReajustePlanOut(BaseModel):
+    id: UUID
+    plan_id: UUID | None = None
+    tipo: Literal["micro_semanal", "revision_estructural"]
+    estado: Literal["aplicado", "pendiente_confirmacion", "confirmado", "descartado"]
+    resumen_lineas: str
+    cambios_propuestos: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+    resuelto_at: datetime | None = None
+
+
+class PatronesYReajustesResponse(BaseModel):
+    patrones_activos: list[PatronFalloOut]
+    patrones_resueltos: list[PatronFalloOut]
+    ultimo_micro_ajuste: ReajustePlanOut | None = None
+    revision_estructural_pendiente: ReajustePlanOut | None = None
+
+
+class MicroAjusteResponse(BaseModel):
+    reajuste: ReajustePlanOut
+    calendario: CalendarioSemanalOut | None = None
+
+
+class ConfirmarRevisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirmar: bool
+
+
+class ConfirmarRevisionResponse(BaseModel):
+    reajuste: ReajustePlanOut
+    plan: PlanEstudioOut | None = None
+    calendario: CalendarioSemanalOut | None = None

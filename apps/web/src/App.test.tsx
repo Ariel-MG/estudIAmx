@@ -791,6 +791,187 @@ function createMockApiClient(overrides: Partial<ApiClient> = {}): ApiClient {
       explicacion_correcta_md: '2(2) + 3 = 7.',
       desarrollo_paso_a_paso_md: 'Multiplicamos 2 por 2 y sumamos 3.',
     })),
+    listarSimulacros: vi.fn(async () => []),
+    iniciarSimulacro: vi.fn(async () => ({
+      simulacro_id: 'sim-1',
+      examen_id: 'ex-uam-cad',
+      examen_nombre: 'División CAD',
+      institucion_nombre: 'UAM',
+      num_incisos: 5,
+      duracion_oficial_min: 120,
+      total_reactivos: 2,
+      iniciado_at: new Date().toISOString(),
+      expira_at: new Date(Date.now() + 7200_000).toISOString(),
+      frescura_resumen: { nunca_vistos: 2, variaciones: 0, reutilizados: 0 },
+      reactivos: [
+        {
+          id: 'sim-r1',
+          orden: 1,
+          tema_id: 'tema-arit',
+          materia_id: 'mat-mat',
+          materia_nombre: 'Matemáticas',
+          enunciado_md: 'Simulacro pregunta 1: $3 \\times 4$.',
+          estimulo_tipo: 'ninguno' as const,
+          estimulo_contenido: null,
+          opciones: [
+            { clave: 'A', texto_md: '10' },
+            { clave: 'B', texto_md: '12' },
+            { clave: 'C', texto_md: '14' },
+            { clave: 'D', texto_md: '16' },
+            { clave: 'E', texto_md: '18' },
+          ],
+        },
+        {
+          id: 'sim-r2',
+          orden: 2,
+          tema_id: 'tema-alg',
+          materia_id: 'mat-mat',
+          materia_nombre: 'Matemáticas',
+          enunciado_md: 'Simulacro pregunta 2: $5 + 5$.',
+          estimulo_tipo: 'ninguno' as const,
+          estimulo_contenido: null,
+          opciones: [
+            { clave: 'A', texto_md: '8' },
+            { clave: 'B', texto_md: '10' },
+            { clave: 'C', texto_md: '12' },
+            { clave: 'D', texto_md: '14' },
+            { clave: 'E', texto_md: '16' },
+          ],
+        },
+      ],
+    })),
+    guardarProgresoSimulacro: vi.fn(async () => ({ ok: true })),
+    finalizarSimulacro: vi.fn(async () => ({
+      simulacro_id: 'sim-1',
+      estado: 'finalizado' as const,
+      aciertos: 1,
+      total_reactivos: 2,
+      porcentaje_aciertos: 50,
+      puntaje_ponderado: 61.4,
+      detalle_ponderacion: { tipo: 'ponderado_bachillerato' },
+      pausas_emergencia: [{ motivo: 'Pausa de emergencia registrada' }],
+      desglose_materias: [
+        { materia_id: 'mat-mat', materia_nombre: 'Matemáticas', aciertos: 1, total: 2, porcentaje: 50 },
+      ],
+      errores_enviados_cuaderno: 1,
+    })),
+    getPatronesYReajustes: vi.fn(async () => ({
+      patrones_activos: [
+        {
+          id: 'pat-1',
+          tema_id: 'tema-arit',
+          tema_nombre: 'Aritmética básica',
+          materia_id: 'mat-mat',
+          materia_nombre: 'Matemáticas',
+          razon: 'error_procedimiento',
+          alcance: 'tema_razon' as const,
+          estado: 'activo' as const,
+          conteo_errores: 3,
+          intervencion_tipo: 'paso_a_paso',
+          intervencion_texto: 'Practica ejercicios paso a paso en Aritmética básica.',
+          practicas_exitosas_consecutivas: 0,
+          detectado_at: '2026-12-12T10:00:00Z',
+          resuelto_at: null,
+        },
+      ],
+      patrones_resueltos: [
+        {
+          id: 'pat-2',
+          tema_id: 'tema-alg',
+          tema_nombre: 'Álgebra lineal',
+          materia_id: 'mat-mat',
+          materia_nombre: 'Matemáticas',
+          razon: 'error_lectura',
+          alcance: 'tema_razon' as const,
+          estado: 'resuelto' as const,
+          conteo_errores: 3,
+          intervencion_tipo: 'micro_recordatorio_lectura',
+          intervencion_texto: 'Resuelto.',
+          practicas_exitosas_consecutivas: 2,
+          detectado_at: '2026-12-01T10:00:00Z',
+          resuelto_at: '2026-12-11T10:00:00Z',
+        },
+      ],
+      ultimo_micro_ajuste: {
+        id: 'reaj-1',
+        plan_id: 'plan-1',
+        tipo: 'micro_semanal' as const,
+        estado: 'aplicado' as const,
+        resumen_lineas: 'Se intercalaron bloques de Álgebra con Física.',
+        cambios_propuestos: {},
+        created_at: '2026-12-12T10:00:00Z',
+        resuelto_at: '2026-12-12T10:00:00Z',
+      },
+      revision_estructural_pendiente: {
+        id: 'reaj-2',
+        plan_id: 'plan-1',
+        tipo: 'revision_estructural' as const,
+        estado: 'pendiente_confirmacion' as const,
+        resumen_lineas: 'Proponemos reforzar Cimientos en Matemáticas +2 h semanales.',
+        cambios_propuestos: {},
+        created_at: '2026-12-13T05:00:00Z',
+        resuelto_at: null,
+      },
+    })),
+    ejecutarMicroAjusteSemanal: vi.fn(async () => ({
+      reajuste: {
+        id: 'reaj-3',
+        plan_id: 'plan-1',
+        tipo: 'micro_semanal' as const,
+        estado: 'aplicado' as const,
+        resumen_lineas: 'Micro-ajuste aplicado.',
+        cambios_propuestos: {},
+        created_at: '2026-12-13T06:00:00Z',
+        resuelto_at: '2026-12-13T06:00:00Z',
+      },
+      calendario: {
+        id: 'cal-1',
+        semana_inicio: '2026-12-14',
+        resumen_ajuste: null,
+        bloques: [],
+      },
+    })),
+    proponerRevisionEstructural: vi.fn(async () => ({
+      id: 'reaj-2',
+      plan_id: 'plan-1',
+      tipo: 'revision_estructural' as const,
+      estado: 'pendiente_confirmacion' as const,
+      resumen_lineas: 'Propuesta estructural.',
+      cambios_propuestos: {},
+      created_at: '2026-12-13T05:00:00Z',
+      resuelto_at: null,
+    })),
+    confirmarRevisionEstructural: vi.fn(async (_token, id, confirmar) => ({
+      reajuste: {
+        id,
+        plan_id: 'plan-1',
+        tipo: 'revision_estructural' as const,
+        estado: confirmar ? ('confirmado' as const) : ('descartado' as const),
+        resumen_lineas: 'Confirmado.',
+        cambios_propuestos: {},
+        created_at: '2026-12-13T05:00:00Z',
+        resuelto_at: '2026-12-13T06:00:00Z',
+      },
+      plan: {
+        id: 'plan-1',
+        estado: 'preliminar' as const,
+        fecha_inicio: '2026-12-14',
+        fecha_primer_examen: '2027-06-15',
+        horizonte_tipo: 'largo' as const,
+        fases: [],
+        reparto_objetivos: {
+          porcentaje_principal: 75,
+          porcentaje_secundario: 25,
+          materias_compartidas: [],
+        },
+      },
+      calendario: {
+        id: 'cal-1',
+        semana_inicio: '2026-12-14',
+        resumen_ajuste: null,
+        bloques: [],
+      },
+    })),
     ...overrides,
   };
 }
@@ -1242,5 +1423,66 @@ describe('estudIAmx Web Shell & Auth', () => {
     await user.click(screen.getByRole('radio', { name: 'Opción B' }));
     await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
     expect(await screen.findByText('Superada.')).toBeInTheDocument();
+  });
+
+  it('ejecuta Simulacro en Modo foco con bandera, mapa, pausa registrada y resumen desacoplado', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Simulacro por Institución/i }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar Simulacro completo' }));
+
+    expect(await screen.findByLabelText('Tiempo restante')).toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Marcar para revisar' }));
+    expect(screen.getByRole('button', { name: 'Marcado para revisar' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('button', { name: 'Pausa de emergencia' }));
+    expect(await screen.findByText('Pausa de emergencia registrada')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Reanudar Simulacro' }));
+    await user.click(screen.getByRole('button', { name: 'Finalizar Simulacro' }));
+
+    expect(await screen.findByRole('heading', { name: 'Resumen del Simulacro' })).toBeInTheDocument();
+    expect(screen.getByText('61.4')).toBeInTheDocument();
+    expect(screen.getByText(/Pausas de emergencia registradas: 1/i)).toBeInTheDocument();
+  });
+
+  it('muestra Patrones de fallo activos/resueltos y confirmación explícita de revisión estructural', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    expect(
+      await screen.findByText(/Se intercalaron bloques de Álgebra con Física/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Requiere confirmación')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar cambios' }));
+    expect(apiClient.confirmarRevisionEstructural).toHaveBeenCalledWith(
+      'valid-token',
+      'reaj-2',
+      true,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Cuaderno de errores' }));
+    expect(await screen.findByRole('heading', { name: 'Patrones de fallo' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Practica ejercicios paso a paso en Aritmética básica.'),
+    ).toBeInTheDocument();
   });
 });

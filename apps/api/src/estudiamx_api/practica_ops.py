@@ -474,12 +474,32 @@ class PostgresPracticaOpsMixin:
                 bloque_id, tema_id = srow[1], srow[2]
 
                 cur.execute(
-                    "SELECT COUNT(*), COALESCE(SUM(tiempo_activo_seg), 0) FROM public.intentos WHERE practica_sesion_id = %s",
+                    """
+                    SELECT
+                        COUNT(*),
+                        COALESCE(SUM(tiempo_activo_seg), 0),
+                        COUNT(*) FILTER (WHERE es_correcto),
+                        BOOL_OR(atasco_tiempo)
+                    FROM public.intentos
+                    WHERE practica_sesion_id = %s
+                    """,
                     (practica_sesion_id,),
                 )
                 cnt_row = cur.fetchone()
                 intentos_guardados = int(cnt_row[0])
                 duracion_min = max(1, round(int(cnt_row[1]) / 60))
+                aciertos_sesion = int(cnt_row[2])
+                tuvo_atasco = bool(cnt_row[3]) if cnt_row[3] is not None else False
+
+                if req.completada and intentos_guardados > 0 and hasattr(self, "_evaluar_cierre_patrones_in_tx"):
+                    precision = aciertos_sesion / intentos_guardados
+                    self._evaluar_cierre_patrones_in_tx(  # type: ignore[attr-defined]
+                        cur,
+                        aspirante_id,
+                        tema_id,
+                        precision=precision,
+                        tuvo_atasco=tuvo_atasco,
+                    )
 
                 bloque_completado = False
                 if req.completada and bloque_id is not None:

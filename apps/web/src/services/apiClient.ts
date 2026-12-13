@@ -25,6 +25,12 @@ import {
   ResponderRepasoErrorResponse,
 } from '../types/errores';
 import {
+  ConfirmarRevisionResponse,
+  MicroAjusteResponse,
+  PatronesYReajustesResponse,
+  ReajustePlanItem,
+} from '../types/patrones';
+import {
   AplicarAntiDeudaResponse,
   CalendarioSemanal,
   CompletarBloquePayload,
@@ -46,6 +52,13 @@ import {
   SincronizarIntentoItem,
   SincronizarIntentosResponse,
 } from '../types/practica';
+import {
+  FinalizarSimulacroPayload,
+  FinalizarSimulacroResponse,
+  IniciarSimulacroResponse,
+  ProgresoSimulacroPayload,
+  SimulacroHistorialItem,
+} from '../types/simulacro';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 
@@ -427,6 +440,83 @@ export function createApiClient(
         '/api/v1/errores/repaso/responder',
         accessToken,
         payload,
+      );
+    },
+
+    listarSimulacros(accessToken: string): Promise<SimulacroHistorialItem[]> {
+      return authorizedRequest<SimulacroHistorialItem[]>('GET', '/api/v1/simulacros', accessToken);
+    },
+
+    iniciarSimulacro(
+      accessToken: string,
+      payload: { objetivo_id?: string; examen_id?: string },
+    ): Promise<IniciarSimulacroResponse> {
+      return authorizedRequest<IniciarSimulacroResponse>(
+        'POST',
+        '/api/v1/simulacros/iniciar',
+        accessToken,
+        payload,
+      );
+    },
+
+    guardarProgresoSimulacro(
+      accessToken: string,
+      simulacroId: string,
+      payload: ProgresoSimulacroPayload,
+    ): Promise<{ ok?: boolean }> {
+      return authorizedRequest<{ ok?: boolean }>(
+        'PATCH',
+        `/api/v1/simulacros/${encodeURIComponent(simulacroId)}/progreso`,
+        accessToken,
+        payload,
+      );
+    },
+
+    finalizarSimulacro(
+      accessToken: string,
+      simulacroId: string,
+      payload: FinalizarSimulacroPayload,
+    ): Promise<FinalizarSimulacroResponse> {
+      return authorizedRequest<FinalizarSimulacroResponse>(
+        'POST',
+        `/api/v1/simulacros/${encodeURIComponent(simulacroId)}/finalizar`,
+        accessToken,
+        payload,
+      );
+    },
+
+    getPatronesYReajustes(accessToken: string): Promise<PatronesYReajustesResponse> {
+      return authorizedRequest<PatronesYReajustesResponse>('GET', '/api/v1/patrones', accessToken);
+    },
+
+    ejecutarMicroAjusteSemanal(accessToken: string): Promise<MicroAjusteResponse> {
+      return authorizedRequest<MicroAjusteResponse>(
+        'POST',
+        '/api/v1/plan/micro-ajuste-semanal',
+        accessToken,
+        {},
+      );
+    },
+
+    proponerRevisionEstructural(accessToken: string): Promise<ReajustePlanItem> {
+      return authorizedRequest<ReajustePlanItem>(
+        'POST',
+        '/api/v1/plan/revision-estructural',
+        accessToken,
+        {},
+      );
+    },
+
+    confirmarRevisionEstructural(
+      accessToken: string,
+      reajusteId: string,
+      confirmar: boolean,
+    ): Promise<ConfirmarRevisionResponse> {
+      return authorizedRequest<ConfirmarRevisionResponse>(
+        'POST',
+        `/api/v1/plan/revision-estructural/${encodeURIComponent(reajusteId)}/confirmar`,
+        accessToken,
+        { confirmar },
       );
     },
   };

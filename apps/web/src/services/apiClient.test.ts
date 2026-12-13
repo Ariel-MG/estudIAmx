@@ -290,4 +290,35 @@ describe('createApiClient', () => {
       }),
     );
   });
+
+  it('calls simulacro and patrones/reajustes endpoints with Bearer token', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    const client = createApiClient('http://localhost:8000', fetchMock);
+    await client.listarSimulacros('tok');
+    await client.iniciarSimulacro('tok', { objetivo_id: 'obj-1' });
+    await client.guardarProgresoSimulacro('tok', 'sim-1', {
+      respuestas: { r1: 'A' },
+      banderas_revision: ['r1'],
+    });
+    await client.finalizarSimulacro('tok', 'sim-1', {
+      respuestas: { r1: 'A' },
+      corte_por_tiempo: false,
+    });
+    await client.getPatronesYReajustes('tok');
+    await client.ejecutarMicroAjusteSemanal('tok');
+    await client.proponerRevisionEstructural('tok');
+    await client.confirmarRevisionEstructural('tok', 'reaj-1', true);
+
+    expect(fetchMock).toHaveBeenCalledTimes(8);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:8000/api/v1/plan/revision-estructural/reaj-1/confirmar',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ confirmar: true }),
+      }),
+    );
+  });
 });

@@ -183,3 +183,109 @@ TEMAS_CANONICOS: dict[str, TemaCatalogo] = {
         es_ciencia_exacta=False,
     ),
 }
+
+MATERIAS_IDS: dict[str, str] = {
+    "matematicas": "70000000-0000-4000-8000-000000000001",
+    "espanol": "70000000-0000-4000-8000-000000000002",
+    "fisica": "70000000-0000-4000-8000-000000000003",
+    "quimica": "70000000-0000-4000-8000-000000000004",
+    "biologia": "70000000-0000-4000-8000-000000000005",
+    "historia-universal": "70000000-0000-4000-8000-000000000006",
+    "historia-de-mexico": "70000000-0000-4000-8000-000000000007",
+    "literatura": "70000000-0000-4000-8000-000000000008",
+    "geografia": "70000000-0000-4000-8000-000000000009",
+    "filosofia": "70000000-0000-4000-8000-000000000010",
+    "competencia-escrita": "70000000-0000-4000-8000-000000000011",
+    "competencia-lectora": "70000000-0000-4000-8000-000000000012",
+    "ingles": "70000000-0000-4000-8000-000000000013",
+    "razonamiento-verbal": "70000000-0000-4000-8000-000000000014",
+    "razonamiento-matematico": "70000000-0000-4000-8000-000000000015",
+    "historia-del-arte": "70000000-0000-4000-8000-000000000016",
+    "dibujo-y-modelado": "70000000-0000-4000-8000-000000000017",
+}
+
+TEMAS_SIMULACROS_EXTRA: dict[str, TemaCatalogo] = {
+    "gramatica-ortografia-comprension": TemaCatalogo(
+        id="80000000-0000-4000-8000-000000000019",
+        materia_slug="espanol",
+        slug="gramatica-ortografia-comprension",
+        nombre="Gramática, ortografía y comprensión lectora",
+        es_ciencia_exacta=False,
+    ),
+    "celula-genetica-ecologia": TemaCatalogo(
+        id="80000000-0000-4000-8000-000000000020",
+        materia_slug="biologia",
+        slug="celula-genetica-ecologia",
+        nombre="Célula, metabolismo, genética y ecología",
+        es_ciencia_exacta=False,
+    ),
+    "edad-moderna-mundo-contemporaneo": TemaCatalogo(
+        id="80000000-0000-4000-8000-000000000021",
+        materia_slug="historia-universal",
+        slug="edad-moderna-mundo-contemporaneo",
+        nombre="Edad Moderna, revoluciones y mundo contemporáneo",
+        es_ciencia_exacta=False,
+    ),
+    "independencia-reforma-revolucion": TemaCatalogo(
+        id="80000000-0000-4000-8000-000000000022",
+        materia_slug="historia-de-mexico",
+        slug="independencia-reforma-revolucion",
+        nombre="Independencia, Reforma, Revolución y México moderno",
+        es_ciencia_exacta=False,
+    ),
+    "generos-corrientes-literarias": TemaCatalogo(
+        id="80000000-0000-4000-8000-000000000023",
+        materia_slug="literatura",
+        slug="generos-corrientes-literarias",
+        nombre="Géneros literarios, figuras retóricas y corrientes",
+        es_ciencia_exacta=False,
+    ),
+    "geografia-fisica-humana-mexico": TemaCatalogo(
+        id="80000000-0000-4000-8000-000000000024",
+        materia_slug="geografia",
+        slug="geografia-fisica-humana-mexico",
+        nombre="Geografía física, población y economía de México",
+        es_ciencia_exacta=False,
+    ),
+    "sintaxis-cohesion-normativa": TemaCatalogo(
+        id="80000000-0000-4000-8000-000000000025",
+        materia_slug="competencia-escrita",
+        slug="sintaxis-cohesion-normativa",
+        nombre="Sintaxis, cohesión textual y normativa del español",
+        es_ciencia_exacta=False,
+    ),
+    "comprension-inferencial-critica": TemaCatalogo(
+        id="80000000-0000-4000-8000-000000000026",
+        materia_slug="competencia-lectora",
+        slug="comprension-inferencial-critica",
+        nombre="Comprensión inferencial, idea principal y síntesis",
+        es_ciencia_exacta=False,
+    ),
+    "reading-comprehension-academic": TemaCatalogo(
+        id="80000000-0000-4000-8000-000000000027",
+        materia_slug="ingles",
+        slug="reading-comprehension-academic",
+        nombre="Comprensión lectora y gramática académica en inglés",
+        es_ciencia_exacta=False,
+    ),
+    "analogias-sinonimos-logica-verbal": TemaCatalogo(
+        id="80000000-0000-4000-8000-000000000028",
+        materia_slug="razonamiento-verbal",
+        slug="analogias-sinonimos-logica-verbal",
+        nombre="Analogías, relaciones semánticas y comprensión verbal",
+        es_ciencia_exacta=False,
+    ),
+    "series-proporciones-logica-simbolica": TemaCatalogo(
+        id="80000000-0000-4000-8000-000000000029",
+        materia_slug="razonamiento-matematico",
+        slug="series-proporciones-logica-simbolica",
+        nombre="Series numéricas, proporciones y lógica matemática",
+        es_ciencia_exacta=True,
+    ),
+}
+
+TODOS_LOS_TEMAS: dict[str, TemaCatalogo] = {
+    **TEMAS_CANONICOS,
+    **TEMAS_SIMULACROS_EXTRA,
+}
+

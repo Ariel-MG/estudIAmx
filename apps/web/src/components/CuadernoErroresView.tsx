@@ -3,6 +3,7 @@ import { generateClientIntentoId } from '../services/offlinePracticeQueue';
 import { ApiClient } from '../types/auth';
 import { InstitucionCatalogo, MateriaTaxonomiaCatalogo } from '../types/catalogo';
 import {
+  ETIQUETA_RAZON,
   EntradaErrorItem,
   ErroresFilters,
   ErroresListResponse,
@@ -41,10 +42,16 @@ export function CuadernoErroresView({
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [savingIds, setSavingIds] = useState<Record<string, boolean>>({});
+  const [rowFeedback, setRowFeedback] = useState<
+    Record<string, { type: 'success' | 'error'; message: string }>
+  >({});
+  const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const startRef = useRef<number>(Date.now());
+  const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const matFilterId = useId();
   const temaFilterId = useId();
   const instFilterId = useId();
@@ -52,6 +59,7 @@ export function CuadernoErroresView({
   const estadoFilterId = useId();
   const radioGroupName = useId();
   const legendId = useId();
+  const listBaseId = useId();
 
   const loadData = useCallback(
     async (activeFilters: ErroresFilters) => {
@@ -91,6 +99,27 @@ export function CuadernoErroresView({
       : materias;
     return source.flatMap((m) => m.temas);
   }, [filters.materia_id, materias]);
+
+  function closeEntryAndRestoreFocus(entradaId: string) {
+    setExpandedEntryId(null);
+    setRowFeedback((prev) => {
+      if (!prev[entradaId]) return prev;
+      const next = { ...prev };
+      delete next[entradaId];
+      return next;
+    });
+    triggerRefs.current[entradaId]?.focus();
+  }
+
+  function handleToggleEntry(entradaId: string) {
+    setRowFeedback((prev) => {
+      if (!prev[entradaId]) return prev;
+      const next = { ...prev };
+      delete next[entradaId];
+      return next;
+    });
+    setExpandedEntryId((prev) => (prev === entradaId ? null : entradaId));
+  }
 
   async function handleStartRepaso() {
     setBusy(true);
@@ -158,8 +187,13 @@ export function CuadernoErroresView({
     entrada: EntradaErrorItem,
     patch: { razon?: RazonError; nota_breve?: string },
   ) {
-    setBusy(true);
-    setError(null);
+    setSavingIds((prev) => ({ ...prev, [entrada.id]: true }));
+    setRowFeedback((prev) => {
+      if (!prev[entrada.id]) return prev;
+      const next = { ...prev };
+      delete next[entrada.id];
+      return next;
+    });
     try {
       const updated = await apiClient.actualizarEntradaError(accessToken, entrada.id, patch);
       setData((prev) =>
@@ -170,11 +204,30 @@ export function CuadernoErroresView({
             }
           : prev,
       );
-      setNotice('Entrada de error actualizada.');
+      if (patch.nota_breve !== undefined) {
+        setNotaDrafts((prev) => ({ ...prev, [updated.id]: updated.nota_breve ?? '' }));
+      }
+      setRowFeedback((prev) => ({
+        ...prev,
+        [entrada.id]: {
+          type: 'success',
+          message: patch.nota_breve !== undefined ? 'Nota guardada.' : 'Razón guardada.',
+        },
+      }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo actualizar la entrada.');
+      setRowFeedback((prev) => ({
+        ...prev,
+        [entrada.id]: {
+          type: 'error',
+          message: err instanceof Error ? err.message : 'No se pudo actualizar la entrada.',
+        },
+      }));
     } finally {
-      setBusy(false);
+      setSavingIds((prev) => {
+        const next = { ...prev };
+        delete next[entrada.id];
+        return next;
+      });
     }
   }
 
@@ -485,73 +538,162 @@ export function CuadernoErroresView({
       ) : (
         data && (
           <div className="cuaderno-list">
-            {data.entradas.map((entrada) => (
-              <article key={entrada.id} className="cuaderno-entry">
-                <div className="detail-topbar">
-                  <div>
-                    <span className="caption">
-                      {entrada.materia_nombre} · {entrada.tema_nombre}
-                      {entrada.institucion_nombre ? ` · ${entrada.institucion_nombre}` : ''}
-                    </span>
-                  </div>
-                  <div className="badge-row">
-                    <span className="caption tabular-num">
-                      Fallos: {entrada.veces_fallado}
-                    </span>
-                    <span
-                      className={`state-badge ${
-                        entrada.estado === 'superada' ? 'done' : 'pending'
-                      }`}
-                    >
-                      {entrada.estado === 'superada' ? 'Superada' : 'Pendiente'}
-                    </span>
-                  </div>
-                </div>
+            {data.entradas.map((entrada) => {
+              const isExpanded = expandedEntryId === entrada.id;
+              const isSaving = Boolean(savingIds[entrada.id]);
+              const hasNota = Boolean(entrada.nota_breve && entrada.nota_breve.trim().length > 0);
+              const hasClassification = Boolean(entrada.razon || hasNota);
+              const triggerLabel = hasClassification ? 'Editar' : 'Clasificar';
+              const contextId = `${listBaseId}-ctx-${entrada.id}`;
+              const panelId = `${listBaseId}-panel-${entrada.id}`;
+              const notaInputId = `${listBaseId}-nota-${entrada.id}`;
+              const feedback = rowFeedback[entrada.id];
 
-                <p>{entrada.reactivo_enunciado_resumen}</p>
-
-                <div className="badge-row" role="group" aria-label="Razón del fallo">
-                  {RAZONES_ERROR.map((r) => (
-                    <button
-                      key={r.value}
-                      type="button"
-                      className={`btn${entrada.razon === r.value ? ' primary' : ''}`}
-                      disabled={busy}
-                      onClick={() => void handleUpdateEntrada(entrada, { razon: r.value })}
-                    >
-                      {r.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="cuaderno-note-row">
-                  <div className="form-field">
-                    <label htmlFor={`nota-${entrada.id}`}>Nota breve</label>
-                    <input
-                      id={`nota-${entrada.id}`}
-                      type="text"
-                      maxLength={240}
-                      value={notaDrafts[entrada.id] ?? ''}
-                      onChange={(e) =>
-                        setNotaDrafts((prev) => ({ ...prev, [entrada.id]: e.target.value }))
-                      }
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={busy}
-                    onClick={() =>
-                      void handleUpdateEntrada(entrada, {
-                        nota_breve: notaDrafts[entrada.id] ?? '',
-                      })
+              return (
+                <article
+                  key={entrada.id}
+                  className={`cuaderno-entry${isExpanded ? ' is-expanded' : ''}`}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && isExpanded) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      closeEntryAndRestoreFocus(entrada.id);
                     }
-                  >
-                    Guardar nota
-                  </button>
-                </div>
-              </article>
-            ))}
+                  }}
+                >
+                  <div className="detail-topbar">
+                    <div>
+                      <span id={contextId} className="caption">
+                        {entrada.materia_nombre} · {entrada.tema_nombre}
+                        {entrada.institucion_nombre ? ` · ${entrada.institucion_nombre}` : ''}
+                      </span>
+                    </div>
+                    <div className="badge-row">
+                      <span className="caption tabular-num">
+                        Fallos: {entrada.veces_fallado}
+                      </span>
+                      <span
+                        className={`state-badge ${
+                          entrada.estado === 'superada' ? 'done' : 'pending'
+                        }`}
+                      >
+                        {entrada.estado === 'superada' ? 'Superada' : 'Pendiente'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p>{entrada.reactivo_enunciado_resumen}</p>
+
+                  <div className="cuaderno-entry-summary">
+                    <div className="badge-row">
+                      <span
+                        className={`cuaderno-reason-pill ${
+                          entrada.razon ? 'classified' : 'unclassified'
+                        }`}
+                      >
+                        {entrada.razon ? ETIQUETA_RAZON[entrada.razon] : 'Sin clasificar'}
+                      </span>
+                      {hasNota && <span className="cuaderno-note-indicator">Con nota</span>}
+                    </div>
+                    <button
+                      ref={(el) => {
+                        triggerRefs.current[entrada.id] = el;
+                      }}
+                      type="button"
+                      className="btn"
+                      aria-expanded={isExpanded}
+                      aria-controls={isExpanded ? panelId : undefined}
+                      aria-describedby={contextId}
+                      onClick={() => handleToggleEntry(entrada.id)}
+                    >
+                      {triggerLabel}
+                    </button>
+                  </div>
+
+                  {isExpanded && (
+                    <div
+                      id={panelId}
+                      className="cuaderno-entry-editor"
+                      aria-busy={isSaving || undefined}
+                    >
+                      <div className="badge-row" role="group" aria-label="Razón del fallo">
+                        {RAZONES_ERROR.map((r) => (
+                          <button
+                            key={r.value}
+                            type="button"
+                            className={`btn${entrada.razon === r.value ? ' primary' : ''}`}
+                            aria-pressed={entrada.razon === r.value}
+                            disabled={isSaving}
+                            onClick={() => void handleUpdateEntrada(entrada, { razon: r.value })}
+                          >
+                            {r.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="cuaderno-note-row">
+                        <div className="form-field">
+                          <label htmlFor={notaInputId}>Nota breve</label>
+                          <input
+                            id={notaInputId}
+                            type="text"
+                            maxLength={240}
+                            disabled={isSaving}
+                            value={notaDrafts[entrada.id] ?? ''}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              setNotaDrafts((prev) => ({
+                                ...prev,
+                                [entrada.id]: value,
+                              }));
+                              setRowFeedback((prev) => {
+                                if (!prev[entrada.id]) return prev;
+                                const next = { ...prev };
+                                delete next[entrada.id];
+                                return next;
+                              });
+                            }}
+                          />
+                        </div>
+                        <div className="cuaderno-editor-actions">
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={isSaving}
+                            onClick={() =>
+                              void handleUpdateEntrada(entrada, {
+                                nota_breve: notaDrafts[entrada.id] ?? '',
+                              })
+                            }
+                          >
+                            Guardar nota
+                          </button>
+                          <button
+                            type="button"
+                            className="btn text"
+                            onClick={() => closeEntryAndRestoreFocus(entrada.id)}
+                          >
+                            Listo
+                          </button>
+                        </div>
+                      </div>
+
+                      {feedback && (
+                        <p
+                          className={`cuaderno-inline-feedback ${
+                            feedback.type === 'success' ? 'is-success' : 'is-error'
+                          }`}
+                          role="status"
+                          aria-live="polite"
+                        >
+                          {feedback.message}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         )
       )}

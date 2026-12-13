@@ -1,0 +1,665 @@
+{
+  "version": "1.0.0",
+  "status": "Identidad Cuenta seleccionada; especificación v1.0, pendiente de validación de producto",
+  "color": {
+    "claro": {
+      "paper": "#F6F3EC",
+      "sheet": "#FFFDF8",
+      "ink": "#1E2230",
+      "muted": "#5A5E6A",
+      "accent": "#2C4A86",
+      "accent_soft": "#E6EBF4",
+      "success": "#2F6B4F",
+      "success_soft": "#E5EFE7",
+      "ochre": "#925612",
+      "ochre_soft": "#F5E9D5",
+      "border": "#858894",
+      "divider": "#D8D3C9",
+      "accent_hover": "#243D70",
+      "accent_pressed": "#1E335E"
+    },
+    "oscuro": {
+      "paper": "#181C25",
+      "sheet": "#222732",
+      "ink": "#F3EFE7",
+      "muted": "#B7BBC7",
+      "accent": "#AFC5FF",
+      "accent_soft": "#303D59",
+      "success": "#91C9A9",
+      "success_soft": "#253C32",
+      "ochre": "#E7B879",
+      "ochre_soft": "#473822",
+      "border": "#737C8E",
+      "divider": "#3B414D",
+      "accent_hover": "#C1D2FF",
+      "accent_pressed": "#D3DFFF"
+    }
+  },
+  "semantic": {
+    "background": "paper",
+    "surface": "sheet",
+    "text": "ink",
+    "textSecondary": "muted",
+    "action": "accent",
+    "onAction": "paper",
+    "selection": "accent_soft",
+    "controlBorder": "border",
+    "decorativeDivider": "divider",
+    "focusRing": "accent",
+    "completed": "success",
+    "completedBackground": "success_soft",
+    "gap": "ochre",
+    "gapBackground": "ochre_soft",
+    "hover": "accent_soft",
+    "pressed": "accent_soft",
+    "disabledText": "muted",
+    "disabledSurface": "paper",
+    "brandIA": "accent",
+    "protectedText": "ochre",
+    "protectedBackground": "ochre_soft",
+    "buttonPrimaryHover": "accent_hover",
+    "buttonPrimaryPressed": "accent_pressed"
+  },
+  "typography": {
+    "displayFamily": "Newsreader, Georgia, serif",
+    "uiFamily": "Inter, system-ui, sans-serif",
+    "numberVariant": "tabular-nums",
+    "scale": {
+      "display": {
+        "size": 40,
+        "lineHeight": 48,
+        "weight": 500
+      },
+      "h1": {
+        "size": 32,
+        "lineHeight": 40,
+        "weight": 500
+      },
+      "h2": {
+        "size": 24,
+        "lineHeight": 32,
+        "weight": 500
+      },
+      "reactivo": {
+        "size": 24,
+        "lineHeight": 34,
+        "weight": 400
+      },
+      "h3": {
+        "size": 18,
+        "lineHeight": 26,
+        "weight": 600
+      },
+      "body": {
+        "size": 16,
+        "lineHeight": 24,
+        "weight": 400
+      },
+      "bodySmall": {
+        "size": 14,
+        "lineHeight": 20,
+        "weight": 400
+      },
+      "caption": {
+        "size": 12,
+        "lineHeight": 18,
+        "weight": 500
+      },
+      "button": {
+        "size": 14,
+        "lineHeight": 20,
+        "weight": 600
+      },
+      "label": {
+        "size": 14,
+        "lineHeight": 20,
+        "weight": 600
+      }
+    }
+  },
+  "spacing": [
+    0,
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32,
+    40,
+    48,
+    64,
+    80
+  ],
+  "radius": {
+    "small": 4,
+    "control": 8,
+    "card": 12,
+    "icon": 7,
+    "pill": 999
+  },
+  "stroke": {
+    "icon": 1.75,
+    "control": 1,
+    "focus": 2,
+    "focusOffset": 3
+  },
+  "layout": {
+    "rail": 64,
+    "listMin": 300,
+    "listPreferred": 320,
+    "canvasMaxContent": 760,
+    "gap": 24,
+    "touchTarget": 44,
+    "masterDetailMinWidth": 1024,
+    "tabletReference": [
+      1280,
+      800
+    ],
+    "mobile": "Un panel a la vez; navegación principal accesible. Prototipo: rail hasta 680 px; barra superior en 680 px o menos. Validar ubicación en móvil.",
+    "desktopMinWidth": 1024,
+    "compactMinWidth": 681,
+    "focusMaxContent": 760,
+    "pagePaddingDesktop": 32,
+    "pagePaddingCompact": 20,
+    "pagePaddingMobile": 16,
+    "mobileMaxWidth": 680
+  },
+  "states": {
+    "bloque": {
+      "Planeado": {
+        "foreground": "accent",
+        "background": "accent_soft",
+        "cue": "contorno de calendario"
+      },
+      "Completado": {
+        "foreground": "success",
+        "background": "success_soft",
+        "cue": "paloma y texto"
+      },
+      "Omitido": {
+        "foreground": "muted",
+        "background": "sheet",
+        "cue": "contorno punteado y texto"
+      }
+    },
+    "entradaError": {
+      "Pendiente": {
+        "foreground": "ochre",
+        "background": "ochre_soft",
+        "cue": "círculo abierto y texto"
+      },
+      "Superada": {
+        "foreground": "success",
+        "background": "success_soft",
+        "cue": "paloma y texto"
+      }
+    },
+    "patronFallo": {
+      "Activo": {
+        "foreground": "ochre",
+        "background": "ochre_soft",
+        "cue": "líneas de patrón y texto"
+      },
+      "Resuelto": {
+        "foreground": "success",
+        "background": "success_soft",
+        "cue": "paloma y texto"
+      }
+    },
+    "dibujoProtegido": {
+      "foreground": "ochre",
+      "background": "ochre_soft",
+      "cue": "trama diagonal + lápiz + texto"
+    }
+  },
+  "contrastAA": {
+    "claro": [
+      {
+        "foreground": "ink",
+        "background": "paper",
+        "ratio": 14.28,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ink",
+        "background": "sheet",
+        "ratio": 15.57,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "muted",
+        "background": "paper",
+        "ratio": 5.84,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "muted",
+        "background": "sheet",
+        "ratio": 6.37,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "paper",
+        "ratio": 7.8,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "sheet",
+        "ratio": 8.5,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "accent_soft",
+        "ratio": 7.22,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "paper",
+        "background": "accent",
+        "ratio": 7.8,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "success",
+        "background": "paper",
+        "ratio": 5.68,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "success",
+        "background": "sheet",
+        "ratio": 6.19,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "success",
+        "background": "success_soft",
+        "ratio": 5.34,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ochre",
+        "background": "paper",
+        "ratio": 5.32,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ochre",
+        "background": "sheet",
+        "ratio": 5.8,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ochre",
+        "background": "ochre_soft",
+        "ratio": 4.91,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "border",
+        "background": "paper",
+        "ratio": 3.19,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "border",
+        "background": "sheet",
+        "ratio": 3.47,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "accent_soft",
+        "ratio": 7.22,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "paper",
+        "ratio": 7.8,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "sheet",
+        "ratio": 8.5,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "ink",
+        "background": "accent_soft",
+        "ratio": 13.23,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ink",
+        "background": "success_soft",
+        "ratio": 13.44,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ink",
+        "background": "ochre_soft",
+        "ratio": 13.19,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "paper",
+        "background": "accent_hover",
+        "ratio": 9.59,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "paper",
+        "background": "accent_pressed",
+        "ratio": 11.21,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "accent_hover",
+        "background": "sheet",
+        "ratio": 10.45,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "accent_pressed",
+        "background": "sheet",
+        "ratio": 12.22,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "muted",
+        "background": "accent_soft",
+        "ratio": 5.41,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "muted",
+        "background": "ochre_soft",
+        "ratio": 5.39,
+        "minimum": 4.5,
+        "passAA": true
+      }
+    ],
+    "oscuro": [
+      {
+        "foreground": "ink",
+        "background": "paper",
+        "ratio": 14.87,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ink",
+        "background": "sheet",
+        "ratio": 13.04,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "muted",
+        "background": "paper",
+        "ratio": 8.89,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "muted",
+        "background": "sheet",
+        "ratio": 7.79,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "paper",
+        "ratio": 9.95,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "sheet",
+        "ratio": 8.73,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "accent_soft",
+        "ratio": 6.32,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "paper",
+        "background": "accent",
+        "ratio": 9.95,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "success",
+        "background": "paper",
+        "ratio": 9.04,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "success",
+        "background": "sheet",
+        "ratio": 7.93,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "success",
+        "background": "success_soft",
+        "ratio": 6.29,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ochre",
+        "background": "paper",
+        "ratio": 9.36,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ochre",
+        "background": "sheet",
+        "ratio": 8.21,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ochre",
+        "background": "ochre_soft",
+        "ratio": 6.21,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "border",
+        "background": "paper",
+        "ratio": 4.06,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "border",
+        "background": "sheet",
+        "ratio": 3.56,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "accent_soft",
+        "ratio": 6.32,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "paper",
+        "ratio": 9.95,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "accent",
+        "background": "sheet",
+        "ratio": 8.73,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "ink",
+        "background": "accent_soft",
+        "ratio": 9.45,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ink",
+        "background": "success_soft",
+        "ratio": 10.34,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "ink",
+        "background": "ochre_soft",
+        "ratio": 9.86,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "paper",
+        "background": "accent_hover",
+        "ratio": 11.31,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "paper",
+        "background": "accent_pressed",
+        "ratio": 12.8,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "accent_hover",
+        "background": "sheet",
+        "ratio": 9.92,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "accent_pressed",
+        "background": "sheet",
+        "ratio": 11.23,
+        "minimum": 3,
+        "passAA": true
+      },
+      {
+        "foreground": "muted",
+        "background": "accent_soft",
+        "ratio": 5.65,
+        "minimum": 4.5,
+        "passAA": true
+      },
+      {
+        "foreground": "muted",
+        "background": "ochre_soft",
+        "ratio": 5.9,
+        "minimum": 4.5,
+        "passAA": true
+      }
+    ]
+  },
+  "brand": {
+    "route": "02 — Cuenta",
+    "accentRule": "Solo color para IA en ambas firmas; texto corrido monocromo",
+    "iconViewBox": 32,
+    "iconRadius": 7,
+    "iconMinSize": 16,
+    "iconDefault": 32,
+    "avatarDefault": 32,
+    "wordmarkMinHeight": 24,
+    "signatureMinHeight": 32,
+    "clearSpaceIconRatio": 0.25,
+    "clearSpaceSignatureRatio": 0.16666666666666666,
+    "appSymbol": "cuaderno abierto",
+    "maiaSymbol": "ocho en numeración maya (tres puntos sobre una barra)",
+    "avatarMinSize": 16,
+    "microVariantMaxSize": 20,
+    "logoTypeface": "Contornos originales de la ruta Cuenta (Noto Serif); no recomponer con texto"
+  },
+  "motion": {
+    "fast": 120,
+    "normal": 180,
+    "easing": "ease-out",
+    "reducedMotion": "sin transiciones no esenciales"
+  },
+  "component": {
+    "button": {
+      "minHeight": 44,
+      "paddingInline": 16,
+      "radius": 8
+    },
+    "option": {
+      "minHeight": 52,
+      "padding": 12,
+      "radius": 8
+    },
+    "mapCell": {
+      "size": 44,
+      "gap": 8
+    },
+    "card": {
+      "padding": 20,
+      "radius": 12
+    },
+    "railButton": {
+      "size": 44
+    },
+    "field": {
+      "minHeight": 44,
+      "radius": 8
+    }
+  }
+}

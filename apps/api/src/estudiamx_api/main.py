@@ -8,11 +8,19 @@ from uuid import UUID
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from estudiamx_api.auth import AuthenticatedClaims, SupabaseJWTVerifier
 from estudiamx_api.config import Settings
 from estudiamx_api.dependencies import get_repository, get_whitelisted_claims
+from estudiamx_api.maia.prompts import LIMITE_TURNOS
+from estudiamx_api.maia.servicio import (
+    ConsultaNoPermitida,
+    HiloAgotado,
+    MaiaService,
+    crear_servicio_maia,
+)
+from estudiamx_api.maia.sse import serializar_eventos
 from estudiamx_api.repository import (
     AspiranteRepository,
     InMemoryAspiranteRepository,
@@ -41,6 +49,7 @@ from estudiamx_api.schemas import (
     EntrevistaResponse,
     EntrevistaUpsertRequest,
     EstadoEntradaError,
+    EstadoMaiaResponse,
     ExamenDetalleOut,
     FechaReferenciaRequest,
     FichaConceptoOut,
@@ -80,6 +89,7 @@ from estudiamx_api.schemas import (
     SimulacroResumenOut,
     SincronizarIntentosRequest,
     SincronizarIntentosResponse,
+    SolicitudHiloMaia,
 )
 
 
@@ -88,6 +98,7 @@ def create_app(
     settings: Settings | None = None,
     repository: AspiranteRepository | None = None,
     jwt_verifier: SupabaseJWTVerifier | None = None,
+    maia_service: MaiaService | None = None,
 ) -> FastAPI:
     effective_settings = settings or Settings()
     owns_repository = repository is None
@@ -126,6 +137,9 @@ def create_app(
     app.state.settings = effective_settings
     app.state.repository = effective_repository
     app.state.jwt_verifier = effective_verifier
+    app.state.maia_service = maia_service or crear_servicio_maia(effective_settings)
+
+    _registrar_rutas_maia(app)
 
     app.add_middleware(
         CORSMiddleware,
@@ -847,6 +861,47 @@ def create_app(
         return res
 
     return app
+
+def _registrar_rutas_maia(app: FastAPI) -> None:
+    """Mini-hilos contextuales de MaIA. Aislados: si fallan, el resto de la API sigue igual."""
+
+    @app.get("/api/v1/maia/estado", response_model=EstadoMaiaResponse, tags=["maia"])
+    def estado_maia(
+        _claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+    ) -> EstadoMaiaResponse:
+        servicio: MaiaService = app.state.maia_service
+        try:
+            disponible, motivo = servicio.estado()
+        except (psycopg.Error, OSError):
+            disponible, motivo = False, "sin_proveedor"
+        return EstadoMaiaResponse(
+            disponible=disponible,
+            motivo=motivo,  # type: ignore[arg-type]
+            limites_turnos=dict(LIMITE_TURNOS),
+        )
+
+    @app.post("/api/v1/maia/hilos/mensajes", tags=["maia"])
+    def enviar_mensaje_maia(
+        payload: SolicitudHiloMaia,
+        _claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+    ) -> StreamingResponse:
+        servicio: MaiaService = app.state.maia_service
+        try:
+            servicio.validar(payload)
+        except HiloAgotado as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        except ConsultaNoPermitida as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+        return StreamingResponse(
+            serializar_eventos(servicio.responder(payload)),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+                "Connection": "keep-alive",
+            },
+        )
 
 
 app = create_app()

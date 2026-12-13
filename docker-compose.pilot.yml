@@ -11,6 +11,22 @@ services:
       SUPABASE_JWT_AUD: ${SUPABASE_JWT_AUD:-authenticated}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://estudiamx.pages.dev}
       PILOT_WHITELIST_EMAILS: ${PILOT_WHITELIST_EMAILS:-}
+      MAIA_HABILITADA: ${MAIA_HABILITADA:-true}
+      # El LLM local corre en el host silver-moose: http://host.docker.internal:<puerto>/v1
+      MAIA_LOCAL_BASE_URL: ${MAIA_LOCAL_BASE_URL:-}
+      MAIA_LOCAL_MODEL: ${MAIA_LOCAL_MODEL:-local}
+      MAIA_LOCAL_API_KEY: ${MAIA_LOCAL_API_KEY:-}
+      MAIA_FALLBACK_BASE_URL: ${MAIA_FALLBACK_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
+      MAIA_FALLBACK_MODEL: ${MAIA_FALLBACK_MODEL:-gemini-2.5-flash}
+      MAIA_FALLBACK_API_KEY: ${MAIA_FALLBACK_API_KEY:-}
+      MAIA_FALLBACK_USD_POR_MILLON_ENTRADA: ${MAIA_FALLBACK_USD_POR_MILLON_ENTRADA:-0.30}
+      MAIA_FALLBACK_USD_POR_MILLON_SALIDA: ${MAIA_FALLBACK_USD_POR_MILLON_SALIDA:-2.50}
+      MAIA_TOPE_MENSUAL_USD: ${MAIA_TOPE_MENSUAL_USD:-5}
+      MAIA_TIMEOUT_PRIMER_FRAGMENTO_S: ${MAIA_TIMEOUT_PRIMER_FRAGMENTO_S:-12}
+      MAIA_PLAZO_TOTAL_S: ${MAIA_PLAZO_TOTAL_S:-85}
+      MAIA_MAX_TOKENS_SALIDA: ${MAIA_MAX_TOKENS_SALIDA:-400}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     healthcheck:

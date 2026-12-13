@@ -839,3 +839,49 @@ class ConfirmarRevisionResponse(BaseModel):
     reajuste: ReajustePlanOut
     plan: PlanEstudioOut | None = None
     calendario: CalendarioSemanalOut | None = None
+
+
+# ---------------------------------------------------------------------------
+# MaIA: mini-hilos contextuales acotados (3–5 turnos), sin chat libre global
+# ---------------------------------------------------------------------------
+TipoContextoMaia = Literal[
+    "entrevista_cierre",
+    "patron_fallo",
+    "punto_control",
+    "reactivo",
+    "tema",
+    "ayuda_pantalla",
+]
+
+
+class ContextoMaia(BaseModel):
+    """Vista a la que se ancla el mini-hilo. El detalle son datos ya calculados por el motor."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tipo: TipoContextoMaia
+    titulo: str = Field(min_length=1, max_length=160)
+    detalle: str = Field(default="", max_length=4000)
+    referencia_id: str | None = Field(default=None, max_length=80)
+    en_simulacro: bool = False
+
+
+class TurnoMaia(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rol: Literal["aspirante", "maia"]
+    texto: str = Field(min_length=1, max_length=2000)
+
+
+class SolicitudHiloMaia(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    contexto: ContextoMaia
+    turnos: list[TurnoMaia] = Field(default_factory=list, max_length=10)
+    pregunta: str = Field(min_length=1, max_length=600)
+
+
+class EstadoMaiaResponse(BaseModel):
+    disponible: bool
+    motivo: Literal["ok", "sin_proveedor", "tope_mensual", "deshabilitada"] = "ok"
+    limites_turnos: dict[str, int] = Field(default_factory=dict)

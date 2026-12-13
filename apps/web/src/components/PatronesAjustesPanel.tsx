@@ -145,82 +145,117 @@ export function PatronesAjustesPanel({
     );
   }
 
+  const tienePendiente = Boolean(data.revision_estructural_pendiente);
+
   return (
-    <section className="card detail-grid" aria-labelledby="reajustes-heading">
-      <div className="detail-topbar">
-        <h3 id="reajustes-heading">Reajuste dinámico</h3>
-        <div className="badge-row">
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => void handleMicroAjuste()}
-          >
-            Ejecutar micro-ajuste semanal
-          </button>
-          {!data.revision_estructural_pendiente && (
-            <button
-              type="button"
-              className="btn"
-              disabled={busy}
-              onClick={() => void handleProponerRevision()}
-            >
-              Proponer revisión estructural
-            </button>
+    <section className="reajuste-section" aria-labelledby="reajustes-heading">
+      <details className="reajuste-disclosure" open={tienePendiente || Boolean(notice) || undefined}>
+        <summary className="reajuste-summary">
+          <div className="reajuste-summary-text">
+            <h3 id="reajustes-heading">Reajuste dinámico</h3>
+            <p className="caption">
+              Opciones para recalibrar tu semana o proponer cambios de fondo según tu avance.
+            </p>
+          </div>
+          <div className="badge-row">
+            {tienePendiente && <span className="state-badge pending">Propuesta pendiente</span>}
+            <span className="caption reajuste-toggle-hint">Opciones</span>
+          </div>
+        </summary>
+
+        <div className="reajuste-body">
+          {notice && (
+            <div className="notice-box success" role="status">
+              {notice.split('\n').map((linea) => (
+                <p key={linea}>{linea}</p>
+              ))}
+            </div>
+          )}
+
+          <div className="reajuste-options">
+            <div className="reajuste-option">
+              <div>
+                <strong>Micro-ajuste semanal</strong>
+                <p className="small muted">
+                  Rebalancea los bloques de esta semana según tus resultados recientes, sin mover
+                  sesiones protegidas.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => void handleMicroAjuste()}
+              >
+                Ejecutar micro-ajuste semanal
+              </button>
+            </div>
+
+            {!tienePendiente && (
+              <div className="reajuste-option">
+                <div>
+                  <strong>Revisión estructural</strong>
+                  <p className="small muted">
+                    Evalúa si conviene ajustar el peso entre Fases o Materias y te pide confirmación
+                    antes de aplicar cambios.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void handleProponerRevision()}
+                >
+                  Proponer revisión estructural
+                </button>
+              </div>
+            )}
+          </div>
+
+          {data.ultimo_micro_ajuste && (
+            <div className="notice-box info">
+              <p>
+                <strong>Último micro-ajuste semanal</strong>
+              </p>
+              {data.ultimo_micro_ajuste.resumen_lineas.split('\n').map((linea) => (
+                <p key={linea}>{linea}</p>
+              ))}
+            </div>
+          )}
+
+          {data.revision_estructural_pendiente && (
+            <div className="revision-propuesta detail-grid">
+              <div className="detail-topbar">
+                <h4>Propuesta de revisión estructural</h4>
+                <span className="state-badge pending">Requiere confirmación</span>
+              </div>
+              <p className="small">{data.revision_estructural_pendiente.resumen_lineas}</p>
+              <div className="block-actions">
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={busy}
+                  onClick={() =>
+                    void handleConfirmarRevision(data.revision_estructural_pendiente!.id, true)
+                  }
+                >
+                  Confirmar cambios
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() =>
+                    void handleConfirmarRevision(data.revision_estructural_pendiente!.id, false)
+                  }
+                >
+                  Descartar
+                </button>
+              </div>
+            </div>
           )}
         </div>
-      </div>
-
-      {notice && (
-        <div className="notice-box success" role="status">
-          {notice.split('\n').map((linea) => (
-            <p key={linea}>{linea}</p>
-          ))}
-        </div>
-      )}
-
-      {data.ultimo_micro_ajuste && (
-        <div className="notice-box info">
-          <p>
-            <strong>Último micro-ajuste semanal</strong>
-          </p>
-          {data.ultimo_micro_ajuste.resumen_lineas.split('\n').map((linea) => (
-            <p key={linea}>{linea}</p>
-          ))}
-        </div>
-      )}
-
-      {data.revision_estructural_pendiente && (
-        <div className="revision-propuesta detail-grid">
-          <div className="detail-topbar">
-            <h4>Propuesta de revisión estructural</h4>
-            <span className="state-badge pending">Requiere confirmación</span>
-          </div>
-          <p className="small">{data.revision_estructural_pendiente.resumen_lineas}</p>
-          <div className="block-actions">
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy}
-              onClick={() =>
-                void handleConfirmarRevision(data.revision_estructural_pendiente!.id, true)
-              }
-            >
-              Confirmar cambios
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={busy}
-              onClick={() =>
-                void handleConfirmarRevision(data.revision_estructural_pendiente!.id, false)
-              }
-            >
-              Descartar
-            </button>
-          </div>
-        </div>
-      )}
+      </details>
     </section>
   );
 }

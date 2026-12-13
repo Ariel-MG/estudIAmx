@@ -327,7 +327,7 @@ export function CuadernoErroresView({
   }
 
   return (
-    <div className="detail-grid">
+    <div className="cuaderno-root">
       {notice && (
         <div className="notice-box success" role="status">
           {notice}
@@ -340,26 +340,29 @@ export function CuadernoErroresView({
         </div>
       )}
 
-      <section className="card detail-grid" aria-labelledby="repaso-action-heading">
-        <div className="detail-topbar">
-          <div>
-            <h3 id="repaso-action-heading">Repasar pendientes</h3>
-            {data && (
-              <p className="small muted tabular-num">
-                Pendientes: {data.total_pendientes} · Elegibles (≥24 h):{' '}
-                {data.total_elegibles_repaso} · Superadas: {data.total_superadas}
-              </p>
-            )}
+      <section className="cuaderno-command" aria-label="Cola de repaso de pendientes">
+        <dl className="cuaderno-stats tabular-num">
+          <div className="cuaderno-stat">
+            <dt>Pendientes</dt>
+            <dd>{data?.total_pendientes ?? 0}</dd>
           </div>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={busy || !data || data.total_elegibles_repaso === 0}
-            onClick={() => void handleStartRepaso()}
-          >
-            Repasar pendientes ({data?.total_elegibles_repaso ?? 0})
-          </button>
-        </div>
+          <div className="cuaderno-stat">
+            <dt>Elegibles (≥24 h)</dt>
+            <dd>{data?.total_elegibles_repaso ?? 0}</dd>
+          </div>
+          <div className="cuaderno-stat">
+            <dt>Superadas</dt>
+            <dd>{data?.total_superadas ?? 0}</dd>
+          </div>
+        </dl>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={busy || !data || data.total_elegibles_repaso === 0}
+          onClick={() => void handleStartRepaso()}
+        >
+          Repasar pendientes ({data?.total_elegibles_repaso ?? 0})
+        </button>
       </section>
 
       <PatronesAjustesPanel
@@ -369,108 +372,105 @@ export function CuadernoErroresView({
         onStartPractica={onStartPractica}
       />
 
-      <section className="card detail-grid" aria-labelledby="filtros-errores-heading">
-        <h3 id="filtros-errores-heading">Filtrar entradas</h3>
-        <div className="selector-grid">
-          <div className="form-field">
-            <label htmlFor={matFilterId}>Materia</label>
-            <select
-              id={matFilterId}
-              value={filters.materia_id ?? ''}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  materia_id: e.target.value || undefined,
-                  tema_id: undefined,
-                }))
-              }
-            >
-              <option value="">Todas</option>
-              {materias.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
+      <section className="cuaderno-filters" aria-label="Filtrar entradas">
+        <div className="form-field">
+          <label htmlFor={matFilterId}>Materia</label>
+          <select
+            id={matFilterId}
+            value={filters.materia_id ?? ''}
+            onChange={(e) =>
+              setFilters((prev) => ({
+                ...prev,
+                materia_id: e.target.value || undefined,
+                tema_id: undefined,
+              }))
+            }
+          >
+            <option value="">Todas</option>
+            {materias.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
 
-          <div className="form-field">
-            <label htmlFor={temaFilterId}>Tema</label>
-            <select
-              id={temaFilterId}
-              value={filters.tema_id ?? ''}
-              onChange={(e) =>
-                setFilters((prev) => ({ ...prev, tema_id: e.target.value || undefined }))
-              }
-            >
-              <option value="">Todos</option>
-              {allTemas.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="form-field">
+          <label htmlFor={temaFilterId}>Tema</label>
+          <select
+            id={temaFilterId}
+            value={filters.tema_id ?? ''}
+            onChange={(e) =>
+              setFilters((prev) => ({ ...prev, tema_id: e.target.value || undefined }))
+            }
+          >
+            <option value="">Todos</option>
+            {allTemas.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
 
-          <div className="form-field">
-            <label htmlFor={instFilterId}>Institución</label>
-            <select
-              id={instFilterId}
-              value={filters.institucion_id ?? ''}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  institucion_id: e.target.value || undefined,
-                }))
-              }
-            >
-              <option value="">Todas</option>
-              {instituciones.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.nombre_corto}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="form-field">
+          <label htmlFor={instFilterId}>Institución</label>
+          <select
+            id={instFilterId}
+            value={filters.institucion_id ?? ''}
+            onChange={(e) =>
+              setFilters((prev) => ({
+                ...prev,
+                institucion_id: e.target.value || undefined,
+              }))
+            }
+          >
+            <option value="">Todas</option>
+            {instituciones.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.nombre_corto}
+              </option>
+            ))}
+          </select>
+        </div>
 
-          <div className="form-field">
-            <label htmlFor={razonFilterId}>Razón</label>
-            <select
-              id={razonFilterId}
-              value={filters.razon ?? ''}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  razon: (e.target.value as RazonError) || undefined,
-                }))
-              }
-            >
-              <option value="">Todas</option>
-              {RAZONES_ERROR.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="form-field">
+          <label htmlFor={razonFilterId}>Razón</label>
+          <select
+            id={razonFilterId}
+            value={filters.razon ?? ''}
+            onChange={(e) =>
+              setFilters((prev) => ({
+                ...prev,
+                razon: (e.target.value as RazonError) || undefined,
+              }))
+            }
+          >
+            <option value="">Todas</option>
+            {RAZONES_ERROR.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+        </div>
 
-          <div className="form-field">
-            <label htmlFor={estadoFilterId}>Estado</label>
-            <select
-              id={estadoFilterId}
-              value={filters.estado ?? ''}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  estado: (e.target.value as EstadoEntradaError) || undefined,
-                }))
-              }
-            >
-              <option value="">Todos</option>
-              <option value="pendiente">Pendiente</option>
-              <option value="superada">Superada</option>
-            </select>
-          </div>
+        <div className="form-field">
+          <label htmlFor={estadoFilterId}>Estado</label>
+          <select
+            id={estadoFilterId}
+            value={filters.estado ?? ''}
+            onChange={(e) =>
+              setFilters((prev) => ({
+                ...prev,
+                estado: (e.target.value as EstadoEntradaError) || undefined,
+              }))
+            }
+          >
+            <option value="">Todos</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="superada">Superada</option>
+          </select>
         </div>
       </section>
 
@@ -484,9 +484,9 @@ export function CuadernoErroresView({
         </div>
       ) : (
         data && (
-          <div className="detail-grid">
+          <div className="cuaderno-list">
             {data.entradas.map((entrada) => (
-              <article key={entrada.id} className="card detail-grid">
+              <article key={entrada.id} className="cuaderno-entry">
                 <div className="detail-topbar">
                   <div>
                     <span className="caption">
@@ -524,7 +524,7 @@ export function CuadernoErroresView({
                   ))}
                 </div>
 
-                <div className="selector-grid">
+                <div className="cuaderno-note-row">
                   <div className="form-field">
                     <label htmlFor={`nota-${entrada.id}`}>Nota breve</label>
                     <input
@@ -537,20 +537,18 @@ export function CuadernoErroresView({
                       }
                     />
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'end' }}>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={busy}
-                      onClick={() =>
-                        void handleUpdateEntrada(entrada, {
-                          nota_breve: notaDrafts[entrada.id] ?? '',
-                        })
-                      }
-                    >
-                      Guardar nota
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy}
+                    onClick={() =>
+                      void handleUpdateEntrada(entrada, {
+                        nota_breve: notaDrafts[entrada.id] ?? '',
+                      })
+                    }
+                  >
+                    Guardar nota
+                  </button>
                 </div>
               </article>
             ))}

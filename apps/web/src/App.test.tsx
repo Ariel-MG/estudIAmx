@@ -1206,14 +1206,13 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(screen.getByText('180 min')).toBeInTheDocument();
     expect(screen.getByText('120')).toBeInTheDocument();
 
-    const instSelect = screen.getByLabelText('Institución');
-    await user.selectOptions(instSelect, 'inst-uam');
+    await user.click(screen.getByRole('button', { name: 'UAM' }));
 
     expect(await screen.findByRole('heading', { name: 'Examen UAM División CAD' })).toBeInTheDocument();
     expect(screen.getByText(/70% examen \+ 30% promedio de bachillerato/i)).toBeInTheDocument();
     expect(screen.getByText('80')).toBeInTheDocument();
 
-    await user.selectOptions(instSelect, 'inst-inbal');
+    await user.click(screen.getByRole('button', { name: 'INBAL' }));
     expect(await screen.findByRole('heading', { name: 'Admisión INBAL Artes Visuales' })).toBeInTheDocument();
     expect(screen.getByText('Taller práctico de dibujo')).toBeInTheDocument();
 

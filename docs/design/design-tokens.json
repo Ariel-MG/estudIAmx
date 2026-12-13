@@ -145,7 +145,7 @@
     "focusOffset": 3
   },
   "layout": {
-    "rail": 64,
+    "rail": 84,
     "listMin": 300,
     "listPreferred": 320,
     "canvasMaxContent": 760,

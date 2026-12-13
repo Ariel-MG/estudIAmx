@@ -55,7 +55,7 @@
   --type-bodySmall-size: 14px; --type-bodySmall-line: 20px; --type-bodySmall-weight: 400;
   --type-caption-size: 12px; --type-caption-line: 18px; --type-caption-weight: 500;
   --type-button-size: 14px; --type-button-line: 20px; --type-button-weight: 600;
-  --rail-width: 64px; --list-width: 320px; --tap-target: 44px;
+  --rail-width: 84px; --list-width: 320px; --tap-target: 44px;
 }
 
 :root { --canvas-max: 760px; --focus-width: 2px; --focus-offset: 3px; --motion-fast: 120ms; --motion-normal: 180ms; --on-action: var(--paper); --brand-ia: var(--accent); --selection: var(--accent-soft); }

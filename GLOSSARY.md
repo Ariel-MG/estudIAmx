@@ -84,6 +84,10 @@ _Avoid_: Tarea, evento, slot, clase
 La ejecución real de estudio realizada por el **Aspirante** (vinculada o no a un **Bloque de estudio** planeado); en un **Componente práctico** se registra manualmente como completada.
 _Avoid_: Actividad, corrida, registro de estudio
 
+**Modo Foco**:
+El estado de trabajo despejado de una **Sesión de estudio** (**Diagnóstico**, **Práctica** o **Simulacro**) que oculta la navegación general para concentrar al **Aspirante** en el **Reactivo** activo y permite pausar y salir sin perder el avance.
+_Avoid_: Pantalla completa, modo examen, modo inmersivo
+
 ### Evaluación y cuaderno de errores
 
 **Reactivo**:

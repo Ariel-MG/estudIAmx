@@ -85,23 +85,22 @@ function BlockCard({
   const isMoving = movingId === bloque.id;
 
   const inner = (
-    <>
-      <div className="detail-topbar">
-        <div className="badge-row">
-          <span className="caption">{TIPO_BLOQUE_LABELS[bloque.tipo]}</span>
+    <div className="cal-block-row">
+      <div className="cal-block-main">
+        <div className="cal-block-title-line">
+          <h3>{bloque.titulo}</h3>
+          <span className={`state-badge ${estadoInfo.className}`}>{estadoInfo.label}</span>
           {bloque.protegido && <span className="state-badge pending">Protegido</span>}
         </div>
-        <div className="badge-row">
-          <span className="caption tabular-num">{bloque.duracion_minutos} min</span>
-          <span className={`state-badge ${estadoInfo.className}`}>{estadoInfo.label}</span>
-        </div>
+        <p className="cal-block-meta tabular-num">
+          <span>{TIPO_BLOQUE_LABELS[bloque.tipo]} · </span>
+          <span>{bloque.duracion_minutos} min</span>
+          {bloque.subtitulo ? <span> · {bloque.subtitulo}</span> : null}
+        </p>
       </div>
 
-      <h3>{bloque.titulo}</h3>
-      {bloque.subtitulo && <p className="small muted">{bloque.subtitulo}</p>}
-
       {bloque.estado === 'planeado' && (
-        <div className="block-actions">
+        <div className="cal-block-actions">
           {bloque.tema_id && onStartPractica && (
             <button
               type="button"
@@ -133,7 +132,8 @@ function BlockCard({
       )}
 
       {isMoving && bloque.estado === 'planeado' && (
-        <div className="move-day-bar" role="group" aria-label={`Mover ${bloque.titulo} a otro día`}>
+        <div className="move-day-bar cal-move-bar" role="group" aria-label={`Mover ${bloque.titulo} a otro día`}>
+          <span className="caption">Mover a:</span>
           {DIAS_CORTOS.map((label, idx) => {
             const targetDate = addDaysIso(semanaInicio, idx);
             return (
@@ -150,18 +150,18 @@ function BlockCard({
           })}
         </div>
       )}
-    </>
+    </div>
   );
 
   if (bloque.protegido) {
     return (
-      <article className="block-card protected" aria-label={`Bloque protegido: ${bloque.titulo}`}>
-        <div className="protected-surface">{inner}</div>
+      <article className="cal-block protected" aria-label={`Bloque protegido: ${bloque.titulo}`}>
+        <div className="cal-protected-surface">{inner}</div>
       </article>
     );
   }
 
-  return <article className="block-card">{inner}</article>;
+  return <article className="cal-block">{inner}</article>;
 }
 
 export function PlanEstudioView({
@@ -180,6 +180,7 @@ export function PlanEstudioView({
   const [notice, setNotice] = useState<string | null>(null);
 
   const [movingId, setMovingId] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [antiDeudaInfo, setAntiDeudaInfo] = useState<AplicarAntiDeudaResponse | null>(null);
 
   const [showFreeForm, setShowFreeForm] = useState(false);
@@ -466,15 +467,9 @@ export function PlanEstudioView({
         </div>
       )}
 
-      <section className="card detail-grid" aria-labelledby="plan-fases-heading">
-        <div className="detail-topbar">
-          <div>
-            <h3 id="plan-fases-heading">Ruta en {plan.fases.length} Fases</h3>
-            <p className="small muted">
-              {HORIZONTE_LABELS[plan.horizonte_tipo]} · Del {plan.fecha_inicio} al{' '}
-              {plan.fecha_primer_examen}
-            </p>
-          </div>
+      <section className="card plan-ruta" aria-labelledby="plan-fases-heading">
+        <div className="plan-ruta-head">
+          <h3 id="plan-fases-heading">Ruta en {plan.fases.length} Fases</h3>
           <div className="badge-row">
             <span className="state-badge planned">
               {plan.estado === 'preliminar' ? 'Preliminar' : 'Calibrado'}
@@ -490,82 +485,93 @@ export function PlanEstudioView({
           </div>
         </div>
 
-        <div className="notice-box info">
-          <span className="tabular-num">
-            Reparto base: {plan.reparto_objetivos.porcentaje_principal}% Principal
-            {plan.reparto_objetivos.porcentaje_secundario > 0
-              ? ` · ${plan.reparto_objetivos.porcentaje_secundario}% Secundario`
-              : ''}
-          </span>
-          {plan.reparto_objetivos.materias_compartidas.length > 0 && (
-            <span>
-              {' '}
-              · Materias compartidas: {plan.reparto_objetivos.materias_compartidas.join(', ')}
-            </span>
-          )}
-        </div>
-
-        {activeObjetivos.length > 0 && (
-          <div className="detail-grid">
-            <h4>Objetivos activos</h4>
-            <ul className="practical-list">
-              {activeObjetivos.map((obj) => (
-                <li key={obj.id} className="practical-item">
-                  <div className="detail-topbar">
-                    <span>
-                      <strong>{obj.carrera_nombre ?? obj.carrera_id}</strong>{' '}
-                      <span className="caption">({obj.prioridad})</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={busy}
-                      onClick={() => obj.id && void handlePresentarObjetivo(obj.id)}
-                    >
-                      Marcar como Presentado
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <ul className="fases-list">
-          {plan.fases.map((fase) => (
-            <li key={fase.nombre} className="fase-item">
-              <div className="detail-topbar">
-                <strong>{fase.nombre}</strong>
-                <span className="caption tabular-num">
-                  {fase.semanas} sem · {fase.porcentaje}%
-                </span>
-              </div>
-              <p className="caption tabular-num">
-                {fase.fecha_inicio} — {fase.fecha_fin}
-              </p>
-              <p className="small muted">{fase.descripcion}</p>
-              {fase.simulacro_pulso_cada_semanas && (
-                <p className="caption">
-                  Simulacro de pulso cada {fase.simulacro_pulso_cada_semanas} semanas
+        <div className="plan-ruta-split">
+          <ol className="plan-ruta-rail">
+            {plan.fases.map((fase) => (
+              <li key={fase.nombre} className="plan-ruta-step">
+                <div className="plan-ruta-step-top">
+                  <strong>{fase.nombre}</strong>
+                  <span className="caption tabular-num">
+                    {fase.semanas} sem · {fase.porcentaje}%
+                  </span>
+                </div>
+                <p className="plan-ruta-step-dates tabular-num">
+                  {fase.fecha_inicio} — {fase.fecha_fin}
                 </p>
+                <p className="plan-ruta-step-desc">{fase.descripcion}</p>
+                {fase.simulacro_pulso_cada_semanas && (
+                  <p className="caption">
+                    Simulacro de pulso cada {fase.simulacro_pulso_cada_semanas} semanas
+                  </p>
+                )}
+              </li>
+            ))}
+          </ol>
+
+          <aside className="plan-ruta-aside" aria-label="Resumen del plan y objetivos activos">
+            <dl className="plan-ruta-dl">
+              <div>
+                <dt>Horizonte</dt>
+                <dd>{HORIZONTE_LABELS[plan.horizonte_tipo]}</dd>
+              </div>
+              <div>
+                <dt>Periodo</dt>
+                <dd className="tabular-num">
+                  {plan.fecha_inicio} — {plan.fecha_primer_examen}
+                </dd>
+              </div>
+              <div>
+                <dt>Reparto base</dt>
+                <dd className="tabular-num">
+                  {plan.reparto_objetivos.porcentaje_principal}% Principal
+                  {plan.reparto_objetivos.porcentaje_secundario > 0
+                    ? ` · ${plan.reparto_objetivos.porcentaje_secundario}% Secundario`
+                    : ''}
+                </dd>
+              </div>
+              {plan.reparto_objetivos.materias_compartidas.length > 0 && (
+                <div>
+                  <dt>Materias compartidas</dt>
+                  <dd>{plan.reparto_objetivos.materias_compartidas.join(', ')}</dd>
+                </div>
               )}
-            </li>
-          ))}
-        </ul>
+            </dl>
+
+            {activeObjetivos.length > 0 && (
+              <div className="plan-ruta-objs">
+                <h4>Objetivos activos</h4>
+                <ul className="plan-ruta-obj-list">
+                  {activeObjetivos.map((obj) => (
+                    <li key={obj.id} className="plan-ruta-obj-item">
+                      <span>
+                        <strong>{obj.carrera_nombre ?? obj.carrera_id}</strong>{' '}
+                        <span className="caption">({obj.prioridad})</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={() => obj.id && void handlePresentarObjetivo(obj.id)}
+                      >
+                        Marcar como Presentado
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </aside>
+        </div>
       </section>
 
-      <PatronesAjustesPanel
-        mode="reajustes"
-        accessToken={accessToken}
-        apiClient={apiClient}
-        onPlanUpdated={() => void loadPlan()}
-      />
-
-      <section className="detail-grid" aria-labelledby="calendario-heading">
-        <div className="detail-topbar">
+      <section className="card cal-section" aria-labelledby="calendario-heading">
+        <div className="cal-head">
           <div>
             <h3 id="calendario-heading">Calendario semanal</h3>
-            <p className="caption tabular-num">Semana del {calendario.semana_inicio}</p>
+            <p className="caption tabular-num">
+              Semana del {calendario.semana_inicio} · {calendario.bloques.length} bloques ·{' '}
+              {calendario.bloques.reduce((acc, b) => acc + b.duracion_minutos, 0)} min
+            </p>
           </div>
           <div className="badge-row">
             <button
@@ -588,8 +594,44 @@ export function PlanEstudioView({
           </div>
         </div>
 
+        <div className="cal-week-strip" role="group" aria-label="Filtrar por día de la semana">
+          <button
+            type="button"
+            className={`cal-day-pill${selectedDay === null ? ' active' : ''}`}
+            aria-pressed={selectedDay === null}
+            onClick={() => setSelectedDay(null)}
+          >
+            <span className="cal-day-pill-name">Semana</span>
+            <span className="cal-day-pill-meta tabular-num">{calendario.bloques.length} blq</span>
+          </button>
+          {DIAS_CORTOS.map((label, idx) => {
+            const bloquesDia = bloquesPorDia.get(idx) ?? [];
+            const minutosDia = bloquesDia.reduce((acc, b) => acc + b.duracion_minutos, 0);
+            const dateIso = addDaysIso(calendario.semana_inicio, idx);
+            const dayNum = dateIso.slice(8, 10);
+            const isSelected = selectedDay === idx;
+            return (
+              <button
+                key={label}
+                type="button"
+                className={`cal-day-pill${isSelected ? ' active' : ''}${bloquesDia.length === 0 ? ' empty' : ''}`}
+                aria-pressed={isSelected}
+                disabled={bloquesDia.length === 0}
+                onClick={() => setSelectedDay((prev) => (prev === idx ? null : idx))}
+              >
+                <span className="cal-day-pill-name tabular-num">
+                  {label} {dayNum}
+                </span>
+                <span className="cal-day-pill-meta tabular-num">
+                  {bloquesDia.length > 0 ? `${minutosDia} min` : '—'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         {showFreeForm && (
-          <form className="card detail-grid" onSubmit={(e) => void handleFreeSessionSubmit(e)}>
+          <form className="cal-free-form detail-grid" onSubmit={(e) => void handleFreeSessionSubmit(e)}>
             <h4>Registrar Sesión de estudio libre</h4>
             <div className="selector-grid">
               <div className="form-field">
@@ -630,18 +672,26 @@ export function PlanEstudioView({
           <div className="notice-box info">{calendario.resumen_ajuste}</div>
         )}
 
-        <div className="detail-grid">
+        <div className="cal-ledger">
           {DIAS_SEMANA.map((diaNombre, idx) => {
+            if (selectedDay !== null && selectedDay !== idx) {
+              return null;
+            }
             const bloques = (bloquesPorDia.get(idx) ?? []).sort((a, b) => a.orden - b.orden);
             if (bloques.length === 0) {
               return null;
             }
+            const totalMin = bloques.reduce((acc, b) => acc + b.duracion_minutos, 0);
             return (
-              <div key={diaNombre} className="day-group">
-                <h4 className="day-heading">
-                  {diaNombre} <span className="caption tabular-num">({bloques[0].fecha})</span>
-                </h4>
-                <div className="detail-grid">
+              <div key={diaNombre} className="cal-day-row">
+                <div className="cal-day-label">
+                  <h4 className="day-heading">{diaNombre}</h4>
+                  <span className="caption tabular-num">{bloques[0].fecha}</span>
+                  <span className="caption tabular-num">
+                    {bloques.length} {bloques.length === 1 ? 'bloque' : 'bloques'} · {totalMin} min
+                  </span>
+                </div>
+                <div className="cal-day-blocks">
                   {bloques.map((b) => (
                     <BlockCard
                       key={b.id}
@@ -661,6 +711,13 @@ export function PlanEstudioView({
           })}
         </div>
       </section>
+
+      <PatronesAjustesPanel
+        mode="reajustes"
+        accessToken={accessToken}
+        apiClient={apiClient}
+        onPlanUpdated={() => void loadPlan()}
+      />
     </div>
   );
 }

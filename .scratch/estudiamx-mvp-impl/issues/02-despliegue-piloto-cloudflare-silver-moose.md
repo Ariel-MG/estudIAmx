@@ -15,3 +15,9 @@
 ## Comments
 
 - 2026-12-13: Resolved on integration branch `feat/mvp-impl`. Commits: 9e1751d.
+- 2026-12-13: Piloto desplegado. Cambió respecto al plan original:
+  - La PWA corre como Cloudflare Worker con assets (`apps/web/cloudflare.config.ts`, CLI `cf`), no como Cloudflare Pages.
+  - El Worker reenvía `/api` y `/health` a la API en su mismo origen, así que no hay CORS.
+  - La API usa un túnel rápido `trycloudflare.com` sin Access (`docker-compose.quicktunnel.yml`), mientras no haya dominio propio.
+  - Supabase: proyecto `wnoiwjbnsrmjrnaidmmi`, con las migraciones 0001–0016 aplicadas.
+  - Runbook y pendientes (subdominio `amg-dev`, deploy key de GitHub para silver-moose, dominio + Access): `docs/deploy/piloto-cloudflare-silver-moose.md`.

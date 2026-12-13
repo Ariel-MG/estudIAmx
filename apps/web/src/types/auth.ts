@@ -15,6 +15,15 @@ import {
 } from './diagnostico';
 import { EntrevistaResponse, EntrevistaUpdatePayload } from './entrevista';
 import {
+  EntradaErrorItem,
+  ErroresFilters,
+  ErroresListResponse,
+  IniciarRepasoErroresResponse,
+  RazonError,
+  ResponderRepasoErrorPayload,
+  ResponderRepasoErrorResponse,
+} from './errores';
+import {
   AplicarAntiDeudaResponse,
   CalendarioSemanal,
   CompletarBloquePayload,
@@ -153,4 +162,18 @@ export interface ApiClient {
     reactivoId: string,
     motivo: string,
   ): Promise<ReportarReactivoResponse>;
+  getErrores(accessToken: string, filters?: ErroresFilters): Promise<ErroresListResponse>;
+  actualizarEntradaError(
+    accessToken: string,
+    entradaId: string,
+    payload: { razon?: RazonError; nota_breve?: string },
+  ): Promise<EntradaErrorItem>;
+  iniciarRepasoErrores(
+    accessToken: string,
+    limite?: number,
+  ): Promise<IniciarRepasoErroresResponse>;
+  responderRepasoError(
+    accessToken: string,
+    payload: ResponderRepasoErrorPayload,
+  ): Promise<ResponderRepasoErrorResponse>;
 }

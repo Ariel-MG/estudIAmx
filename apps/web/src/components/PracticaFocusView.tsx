@@ -9,6 +9,7 @@ import {
 } from '../services/offlinePracticeQueue';
 import { ApiClient, ApiError } from '../types/auth';
 import { MateriaTaxonomiaCatalogo } from '../types/catalogo';
+import { RAZONES_ERROR, RazonError } from '../types/errores';
 import {
   FichaTemaResponse,
   IniciarPracticaResponse,
@@ -49,6 +50,10 @@ export function PracticaFocusView({
   const [showReportForm, setShowReportForm] = useState(false);
   const [reportMotivo, setReportMotivo] = useState('Error en enunciado o respuesta');
   const [reportNotice, setReportNotice] = useState<string | null>(null);
+
+  const [selectedRazon, setSelectedRazon] = useState<RazonError | null>(null);
+  const [errorNota, setErrorNota] = useState('');
+  const [errorTagSaved, setErrorTagSaved] = useState(false);
 
   const [pendingCount, setPendingCount] = useState<number>(() => getPendingIntentos().length);
   const [busy, setBusy] = useState(false);
@@ -282,6 +287,9 @@ export function PracticaFocusView({
         },
       );
       setFeedback(res);
+      setSelectedRazon(res.atasco_tiempo ? 'falta_tiempo_atasco' : null);
+      setErrorNota('');
+      setErrorTagSaved(false);
     } catch (err) {
       if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
         setError(err.detail);
@@ -317,10 +325,33 @@ export function PracticaFocusView({
     setShowSteps(false);
     setShowReportForm(false);
     setReportNotice(null);
+    setSelectedRazon(null);
+    setErrorNota('');
+    setErrorTagSaved(false);
     accumulatedMsRef.current = 0;
     lastActiveRef.current = Date.now();
     isPausedRef.current = false;
     saveActivePracticeSnapshot({ session, currentIndex: nextIdx });
+  }
+
+  async function handleSaveErrorTag(razonOverride?: RazonError) {
+    if (!feedback?.entrada_error_id) return;
+    const razonToSave = razonOverride ?? selectedRazon ?? undefined;
+    if (razonOverride) {
+      setSelectedRazon(razonOverride);
+    }
+    setBusy(true);
+    try {
+      await apiClient.actualizarEntradaError(accessToken, feedback.entrada_error_id, {
+        razon: razonToSave,
+        nota_breve: errorNota.trim() || undefined,
+      });
+      setErrorTagSaved(true);
+    } catch {
+      // Non-blocking
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleReportSubmit() {
@@ -535,6 +566,51 @@ export function PracticaFocusView({
                   agilizar este tema.
                 </p>
               )}
+            </div>
+          )}
+
+          {feedback && feedback.entrada_error_id && (
+            <div className="card detail-grid">
+              <div className="detail-topbar">
+                <h4>Etiquetar en Cuaderno de errores</h4>
+                {errorTagSaved && <span className="state-badge done">Guardado</span>}
+              </div>
+              <div className="badge-row" role="group" aria-label="Razón del error">
+                {RAZONES_ERROR.map((r) => (
+                  <button
+                    key={r.value}
+                    type="button"
+                    className={`btn${selectedRazon === r.value ? ' primary' : ''}`}
+                    disabled={busy}
+                    onClick={() => void handleSaveErrorTag(r.value)}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              <div className="selector-grid">
+                <div className="form-field">
+                  <label htmlFor="practica-error-nota">Nota breve (opcional)</label>
+                  <input
+                    id="practica-error-nota"
+                    type="text"
+                    maxLength={240}
+                    placeholder="Ej. Olvidé cambiar el signo"
+                    value={errorNota}
+                    onChange={(e) => setErrorNota(e.target.value)}
+                  />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'end' }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => void handleSaveErrorTag()}
+                  >
+                    Guardar nota
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 

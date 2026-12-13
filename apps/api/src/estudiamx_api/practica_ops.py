@@ -171,9 +171,18 @@ class PostgresPracticaOpsMixin:
     ) -> IntentoPracticaResponse | None:
         cur.execute(
             """
-            SELECT tema_id, respuesta_correcta, opciones, desarrollo_paso_a_paso_md, tiempo_objetivo_seg
-            FROM public.reactivos
-            WHERE id = %s
+            SELECT
+                r.tema_id,
+                r.respuesta_correcta,
+                r.opciones,
+                r.desarrollo_paso_a_paso_md,
+                r.tiempo_objetivo_seg,
+                t.materia_id,
+                e.institucion_id
+            FROM public.reactivos r
+            INNER JOIN public.temas t ON t.id = r.tema_id
+            INNER JOIN public.examenes_admision e ON e.id = r.examen_referencia_id
+            WHERE r.id = %s
             """,
             (req.reactivo_id,),
         )
@@ -181,12 +190,14 @@ class PostgresPracticaOpsMixin:
         if rrow is None:
             return None
 
-        tema_id, correcta, opciones, desarrollo_md, tiempo_obj = (
+        tema_id, correcta, opciones, desarrollo_md, tiempo_obj, materia_id, institucion_id = (
             rrow[0],
             str(rrow[1]).strip().upper(),
             rrow[2] or [],
             rrow[3],
             int(rrow[4]),
+            rrow[5],
+            rrow[6],
         )
         explicaciones = {
             str(opt["clave"]).strip().upper(): str(opt.get("explicacion_md", ""))
@@ -217,6 +228,17 @@ class PostgresPracticaOpsMixin:
             )
             drow = cur.fetchone()
             dominio_actual = float(drow[0]) if drow else 0.0
+            entrada_error_id: UUID | None = None
+            cur.execute("SELECT to_regclass('public.entradas_error')")
+            has_err = cur.fetchone()
+            if has_err and has_err[0] is not None and (not bool(existing[1]) or bool(existing[2])):
+                cur.execute(
+                    "SELECT id FROM public.entradas_error WHERE aspirante_id = %s AND reactivo_id = %s",
+                    (aspirante_id, req.reactivo_id),
+                )
+                erow = cur.fetchone()
+                if erow is not None:
+                    entrada_error_id = erow[0]
             return IntentoPracticaResponse(
                 intento_id=existing[0],
                 client_intento_id=req.client_intento_id,
@@ -228,6 +250,7 @@ class PostgresPracticaOpsMixin:
                 explicacion_correcta_md=explicacion_correcta,
                 desarrollo_paso_a_paso_md=desarrollo_md,
                 dominio_tema_actualizado=dominio_actual,
+                entrada_error_id=entrada_error_id,
             )
 
         es_correcto = elegida == correcta
@@ -310,6 +333,57 @@ class PostgresPracticaOpsMixin:
             ),
         )
 
+        # Captura automática en Cuaderno de errores ante fallo o atasco_tiempo
+        captured_error_id: UUID | None = None
+        if not es_correcto or atasco:
+            cur.execute("SELECT to_regclass('public.entradas_error')")
+            has_err_table = cur.fetchone()
+            if has_err_table and has_err_table[0] is not None:
+                auto_razon = "falta_tiempo_atasco" if atasco else None
+                cur.execute(
+                    """
+                    INSERT INTO public.entradas_error (
+                        aspirante_id,
+                        reactivo_id,
+                        tema_id,
+                        materia_id,
+                        institucion_id,
+                        ultimo_intento_id,
+                        origen,
+                        estado,
+                        razon,
+                        veces_fallado,
+                        ultimo_fallo_at,
+                        elegible_repaso_at,
+                        superada_at
+                    )
+                    VALUES (
+                        %s, %s, %s, %s, %s, %s, 'practica', 'pendiente', %s,
+                        1, now(), now() + interval '24 hours', NULL
+                    )
+                    ON CONFLICT (aspirante_id, reactivo_id) DO UPDATE SET
+                        ultimo_intento_id = EXCLUDED.ultimo_intento_id,
+                        estado = 'pendiente',
+                        razon = COALESCE(EXCLUDED.razon, public.entradas_error.razon),
+                        veces_fallado = public.entradas_error.veces_fallado + 1,
+                        ultimo_fallo_at = now(),
+                        elegible_repaso_at = now() + interval '24 hours',
+                        superada_at = NULL,
+                        updated_at = now()
+                    RETURNING id
+                    """,
+                    (
+                        aspirante_id,
+                        req.reactivo_id,
+                        tema_id,
+                        materia_id,
+                        institucion_id,
+                        intento_id,
+                        auto_razon,
+                    ),
+                )
+                captured_error_id = cur.fetchone()[0]
+
         return IntentoPracticaResponse(
             intento_id=intento_id,
             client_intento_id=req.client_intento_id,
@@ -321,6 +395,7 @@ class PostgresPracticaOpsMixin:
             explicacion_correcta_md=explicacion_correcta,
             desarrollo_paso_a_paso_md=desarrollo_md,
             dominio_tema_actualizado=dominio_nuevo,
+            entrada_error_id=captured_error_id,
         )
 
     def registrar_intento_practica(

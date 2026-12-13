@@ -540,6 +540,7 @@ class IntentoPracticaResponse(BaseModel):
     explicacion_correcta_md: str
     desarrollo_paso_a_paso_md: str
     dominio_tema_actualizado: float
+    entrada_error_id: UUID | None = None
 
 
 class IntentoSincronizacionItem(BaseModel):
@@ -587,3 +588,89 @@ class ReportarReactivoResponse(BaseModel):
     reporte_id: UUID
     reactivo_id: UUID
     estado_reactivo: Literal["cuarentena"] = "cuarentena"
+
+
+# ---------------------------------------------------------------------------
+# Ticket 10: Cuaderno de errores y repaso diferido (>=24h)
+# ---------------------------------------------------------------------------
+EstadoEntradaError = Literal["pendiente", "superada"]
+RazonEntradaError = Literal[
+    "no_sabia_concepto",
+    "error_procedimiento",
+    "error_lectura",
+    "confusion_opciones",
+    "falta_tiempo_atasco",
+]
+
+
+class EntradaErrorOut(BaseModel):
+    id: UUID
+    reactivo_id: UUID
+    reactivo_enunciado_resumen: str
+    tema_id: UUID
+    tema_nombre: str
+    materia_id: UUID
+    materia_nombre: str
+    institucion_id: UUID | None = None
+    institucion_nombre: str | None = None
+    estado: EstadoEntradaError
+    razon: RazonEntradaError | None = None
+    nota_breve: str | None = None
+    veces_fallado: int
+    ultimo_fallo_at: datetime
+    elegible_repaso_at: datetime
+    es_elegible_ahora: bool
+
+
+class CuadernoErroresResponse(BaseModel):
+    total_pendientes: int
+    total_elegibles_repaso: int
+    total_superadas: int
+    entradas: list[EntradaErrorOut]
+
+
+class ActualizarEntradaErrorRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    razon: RazonEntradaError | None = None
+    nota_breve: str | None = Field(default=None, max_length=240)
+
+
+class IniciarRepasoErroresRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    limite: int = Field(default=10, ge=1, le=12)
+
+
+class RepasoErrorItemOut(BaseModel):
+    entrada_error_id: UUID
+    reactivo_original_id: UUID
+    es_variacion_equivalente: bool
+    reactivo: ReactivoPracticaOut
+
+
+class IniciarRepasoErroresResponse(BaseModel):
+    total: int
+    items: list[RepasoErrorItemOut]
+
+
+class ResponderRepasoErrorRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entrada_error_id: UUID
+    reactivo_id: UUID
+    client_intento_id: UUID
+    opcion_elegida: str = Field(min_length=1, max_length=2)
+    tiempo_activo_seg: int = Field(default=0, ge=0, le=3600)
+
+
+class ResponderRepasoErrorResponse(BaseModel):
+    entrada_error_id: UUID
+    estado_nuevo: EstadoEntradaError
+    superada: bool
+    es_correcto: bool
+    atasco_tiempo: bool
+    respuesta_correcta: str
+    explicacion_elegida_md: str
+    explicacion_correcta_md: str
+    desarrollo_paso_a_paso_md: str

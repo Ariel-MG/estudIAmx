@@ -16,6 +16,15 @@ import {
 } from '../types/diagnostico';
 import { EntrevistaResponse, EntrevistaUpdatePayload } from '../types/entrevista';
 import {
+  EntradaErrorItem,
+  ErroresFilters,
+  ErroresListResponse,
+  IniciarRepasoErroresResponse,
+  RazonError,
+  ResponderRepasoErrorPayload,
+  ResponderRepasoErrorResponse,
+} from '../types/errores';
+import {
   AplicarAntiDeudaResponse,
   CalendarioSemanal,
   CompletarBloquePayload,
@@ -366,6 +375,58 @@ export function createApiClient(
         `/api/v1/reactivos/${encodeURIComponent(reactivoId)}/reportar`,
         accessToken,
         { motivo },
+      );
+    },
+
+    getErrores(accessToken: string, filters?: ErroresFilters): Promise<ErroresListResponse> {
+      const params = new URLSearchParams();
+      if (filters?.materia_id) params.set('materia_id', filters.materia_id);
+      if (filters?.tema_id) params.set('tema_id', filters.tema_id);
+      if (filters?.institucion_id) params.set('institucion_id', filters.institucion_id);
+      if (filters?.razon) params.set('razon', filters.razon);
+      if (filters?.estado) params.set('estado', filters.estado);
+      const qs = params.toString();
+      return authorizedRequest<ErroresListResponse>(
+        'GET',
+        `/api/v1/errores${qs ? `?${qs}` : ''}`,
+        accessToken,
+      );
+    },
+
+    actualizarEntradaError(
+      accessToken: string,
+      entradaId: string,
+      payload: { razon?: RazonError; nota_breve?: string },
+    ): Promise<EntradaErrorItem> {
+      return authorizedRequest<EntradaErrorItem>(
+        'PATCH',
+        `/api/v1/errores/${encodeURIComponent(entradaId)}`,
+        accessToken,
+        payload,
+      );
+    },
+
+    iniciarRepasoErrores(
+      accessToken: string,
+      limite: number = 10,
+    ): Promise<IniciarRepasoErroresResponse> {
+      return authorizedRequest<IniciarRepasoErroresResponse>(
+        'POST',
+        '/api/v1/errores/repaso/iniciar',
+        accessToken,
+        { limite },
+      );
+    },
+
+    responderRepasoError(
+      accessToken: string,
+      payload: ResponderRepasoErrorPayload,
+    ): Promise<ResponderRepasoErrorResponse> {
+      return authorizedRequest<ResponderRepasoErrorResponse>(
+        'POST',
+        '/api/v1/errores/repaso/responder',
+        accessToken,
+        payload,
       );
     },
   };

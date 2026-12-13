@@ -8,6 +8,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from estudiamx_api.errores_ops import PostgresErroresOpsMixin
 from estudiamx_api.planner import (
     ComponentePracticoPlanInput,
     DisponibilidadSlot,
@@ -18,6 +19,7 @@ from estudiamx_api.planner import (
 )
 from estudiamx_api.practica_ops import PostgresPracticaOpsMixin
 from estudiamx_api.schemas import (
+    ActualizarEntradaErrorRequest,
     AntiDeudaResponse,
     AreaDivisionOut,
     AspiranteProfile,
@@ -34,9 +36,11 @@ from estudiamx_api.schemas import (
     CompletarDiagnosticoResponse,
     ComponentePracticoOut,
     CrearPuntoControlRequest,
+    CuadernoErroresResponse,
     DatabaseHealthStatus,
     DiagnosticoResumenResponse,
     DisponibilidadOut,
+    EntradaErrorOut,
     EntrevistaResponse,
     EntrevistaUpsertRequest,
     ExamenDetalleOut,
@@ -45,6 +49,7 @@ from estudiamx_api.schemas import (
     IniciarDiagnosticoResponse,
     IniciarPracticaRequest,
     IniciarPracticaResponse,
+    IniciarRepasoErroresResponse,
     InstitucionOut,
     IntentoPracticaRequest,
     IntentoPracticaResponse,
@@ -61,6 +66,8 @@ from estudiamx_api.schemas import (
     ReportarReactivoResponse,
     ResolverPuntoControlRequest,
     ResolverPuntoControlResponse,
+    ResponderRepasoErrorRequest,
+    ResponderRepasoErrorResponse,
     SeccionMateriaOut,
     SeccionTeoricaOut,
     SesionLibreRequest,
@@ -198,6 +205,32 @@ class AspiranteRepository(Protocol):
         reactivo_id: UUID,
         req: ReportarReactivoRequest,
     ) -> ReportarReactivoResponse | None: ...
+
+    def list_entradas_error(
+        self,
+        aspirante_id: UUID,
+        *,
+        materia_id: UUID | None = None,
+        tema_id: UUID | None = None,
+        institucion_id: UUID | None = None,
+        razon: str | None = None,
+        estado: str | None = None,
+    ) -> CuadernoErroresResponse: ...
+
+    def actualizar_entrada_error(
+        self,
+        aspirante_id: UUID,
+        entrada_id: UUID,
+        req: ActualizarEntradaErrorRequest,
+    ) -> EntradaErrorOut | None: ...
+
+    def iniciar_repaso_errores(
+        self, aspirante_id: UUID, *, limite: int = 10
+    ) -> IniciarRepasoErroresResponse: ...
+
+    def responder_repaso_error(
+        self, aspirante_id: UUID, req: ResponderRepasoErrorRequest
+    ) -> ResponderRepasoErrorResponse | None: ...
 
     def close(self) -> None: ...
 
@@ -402,11 +435,48 @@ class InMemoryAspiranteRepository:
     ) -> ReportarReactivoResponse | None:
         return None
 
+    def list_entradas_error(
+        self,
+        _aspirante_id: UUID,
+        *,
+        materia_id: UUID | None = None,
+        tema_id: UUID | None = None,
+        institucion_id: UUID | None = None,
+        razon: str | None = None,
+        estado: str | None = None,
+    ) -> CuadernoErroresResponse:
+        return CuadernoErroresResponse(
+            total_pendientes=0,
+            total_elegibles_repaso=0,
+            total_superadas=0,
+            entradas=[],
+        )
+
+    def actualizar_entrada_error(
+        self,
+        _aspirante_id: UUID,
+        _entrada_id: UUID,
+        _req: ActualizarEntradaErrorRequest,
+    ) -> EntradaErrorOut | None:
+        return None
+
+    def iniciar_repaso_errores(
+        self, _aspirante_id: UUID, *, limite: int = 10
+    ) -> IniciarRepasoErroresResponse:
+        return IniciarRepasoErroresResponse(total=0, items=[])
+
+    def responder_repaso_error(
+        self, _aspirante_id: UUID, _req: ResponderRepasoErrorRequest
+    ) -> ResponderRepasoErrorResponse | None:
+        return None
+
     def close(self) -> None:
         return None
 
 
-class PostgresAspiranteRepository(PostgresStudyOpsMixin, PostgresPracticaOpsMixin):
+class PostgresAspiranteRepository(
+    PostgresStudyOpsMixin, PostgresPracticaOpsMixin, PostgresErroresOpsMixin
+):
     """Repositorio PostgreSQL/Supabase para pilot_whitelist, aspirantes y catálogo académico."""
 
     def __init__(

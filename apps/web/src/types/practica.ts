@@ -59,6 +59,7 @@ export interface RegistrarIntentoResponse {
   explicacion_correcta_md: string;
   desarrollo_paso_a_paso_md: string;
   dominio_tema_actualizado: number;
+  entrada_error_id?: string | null;
 }
 
 export interface SincronizarIntentoItem {

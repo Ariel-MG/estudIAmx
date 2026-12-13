@@ -19,6 +19,7 @@ from estudiamx_api.repository import (
     PostgresAspiranteRepository,
 )
 from estudiamx_api.schemas import (
+    ActualizarEntradaErrorRequest,
     AntiDeudaResponse,
     AreaDivisionOut,
     AspiranteProfile,
@@ -32,9 +33,12 @@ from estudiamx_api.schemas import (
     CompletarDiagnosticoRequest,
     CompletarDiagnosticoResponse,
     CrearPuntoControlRequest,
+    CuadernoErroresResponse,
     DiagnosticoResumenResponse,
+    EntradaErrorOut,
     EntrevistaResponse,
     EntrevistaUpsertRequest,
+    EstadoEntradaError,
     ExamenDetalleOut,
     FechaReferenciaRequest,
     FichaConceptoOut,
@@ -42,6 +46,8 @@ from estudiamx_api.schemas import (
     IniciarDiagnosticoResponse,
     IniciarPracticaRequest,
     IniciarPracticaResponse,
+    IniciarRepasoErroresRequest,
+    IniciarRepasoErroresResponse,
     InstitucionOut,
     IntentoPracticaRequest,
     IntentoPracticaResponse,
@@ -50,11 +56,14 @@ from estudiamx_api.schemas import (
     PlanConCalendarioResponse,
     PresentarObjetivoResponse,
     PuntoControlOut,
+    RazonEntradaError,
     RecalcularPausaResponse,
     ReportarReactivoRequest,
     ReportarReactivoResponse,
     ResolverPuntoControlRequest,
     ResolverPuntoControlResponse,
+    ResponderRepasoErrorRequest,
+    ResponderRepasoErrorResponse,
     SesionLibreRequest,
     SesionLibreResponse,
     SincronizarIntentosRequest,
@@ -607,6 +616,82 @@ def create_app(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Reactivo no encontrado.",
+            )
+        return res
+
+    # -----------------------------------------------------------------------
+    # Ticket 10: Cuaderno de errores y repaso diferido (>=24h)
+    # -----------------------------------------------------------------------
+    @app.get(
+        "/api/v1/errores",
+        response_model=CuadernoErroresResponse,
+        tags=["errores"],
+    )
+    def get_errores(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+        materia_id: UUID | None = None,
+        tema_id: UUID | None = None,
+        institucion_id: UUID | None = None,
+        razon: RazonEntradaError | None = None,
+        estado: EstadoEntradaError | None = None,
+    ) -> CuadernoErroresResponse:
+        return repo.list_entradas_error(
+            claims.sub,
+            materia_id=materia_id,
+            tema_id=tema_id,
+            institucion_id=institucion_id,
+            razon=razon,
+            estado=estado,
+        )
+
+    @app.patch(
+        "/api/v1/errores/{entrada_id}",
+        response_model=EntradaErrorOut,
+        tags=["errores"],
+    )
+    def patch_entrada_error(
+        entrada_id: UUID,
+        payload: ActualizarEntradaErrorRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> EntradaErrorOut:
+        entrada = repo.actualizar_entrada_error(claims.sub, entrada_id, payload)
+        if entrada is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Entrada de error no encontrada.",
+            )
+        return entrada
+
+    @app.post(
+        "/api/v1/errores/repaso/iniciar",
+        response_model=IniciarRepasoErroresResponse,
+        tags=["errores"],
+    )
+    def iniciar_repaso_errores(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+        payload: IniciarRepasoErroresRequest | None = None,
+    ) -> IniciarRepasoErroresResponse:
+        limite = payload.limite if payload is not None else 10
+        return repo.iniciar_repaso_errores(claims.sub, limite=limite)
+
+    @app.post(
+        "/api/v1/errores/repaso/responder",
+        response_model=ResponderRepasoErrorResponse,
+        tags=["errores"],
+    )
+    def responder_repaso_error(
+        payload: ResponderRepasoErrorRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> ResponderRepasoErrorResponse:
+        res = repo.responder_repaso_error(claims.sub, payload)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Entrada de error o Reactivo no encontrado.",
             )
         return res
 

@@ -255,4 +255,39 @@ describe('createApiClient', () => {
       }),
     );
   });
+
+  it('calls cuaderno de errores endpoints with Bearer token and filters', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    const client = createApiClient('http://localhost:8000', fetchMock);
+    await client.getErrores('tok', { estado: 'pendiente', razon: 'error_lectura' });
+    await client.actualizarEntradaError('tok', 'err-1', {
+      razon: 'error_procedimiento',
+      nota_breve: 'Revisar signo',
+    });
+    await client.iniciarRepasoErrores('tok', 8);
+    await client.responderRepasoError('tok', {
+      entrada_error_id: 'err-1',
+      reactivo_id: 'r-var',
+      client_intento_id: 'ci-rep',
+      opcion_elegida: 'B',
+      tiempo_activo_seg: 25,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      'http://localhost:8000/api/v1/errores?razon=error_lectura&estado=pendiente',
+      { method: 'GET', headers: { Authorization: 'Bearer tok' } },
+    );
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:8000/api/v1/errores/repaso/responder',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"entrada_error_id":"err-1"'),
+      }),
+    );
+  });
 });

@@ -692,6 +692,7 @@ function createMockApiClient(overrides: Partial<ApiClient> = {}): ApiClient {
       explicacion_correcta_md: 'Al sustituir $x = 3$ se obtiene $2(3) + 1 = 7$.',
       desarrollo_paso_a_paso_md: 'Multiplicamos $2 \\cdot 3 = 6$ y sumamos $1$.',
       dominio_tema_actualizado: 0.72,
+      entrada_error_id: 'err-1',
     })),
     sincronizarIntentosPractica: vi.fn(async (_token, intentos) => ({
       sincronizados: intentos.length,
@@ -707,6 +708,88 @@ function createMockApiClient(overrides: Partial<ApiClient> = {}): ApiClient {
       reporte_id: 'rep-1',
       reactivo_id: reactivoId,
       estado_reactivo: 'cuarentena',
+    })),
+    getErrores: vi.fn(async () => ({
+      total_pendientes: 1,
+      total_elegibles_repaso: 1,
+      total_superadas: 0,
+      entradas: [
+        {
+          id: 'err-1',
+          reactivo_id: 'r-uam-1',
+          reactivo_enunciado_resumen: 'Calcula el valor de 2x + 1 cuando x = 3.',
+          tema_id: 'tema-arit',
+          tema_nombre: 'Aritmética básica',
+          materia_id: 'mat-mat',
+          materia_nombre: 'Matemáticas',
+          institucion_id: 'inst-uam',
+          institucion_nombre: 'UAM',
+          estado: 'pendiente' as const,
+          razon: 'falta_tiempo_atasco' as const,
+          nota_breve: null,
+          veces_fallado: 1,
+          ultimo_fallo_at: '2026-12-10T10:00:00Z',
+          elegible_repaso_at: '2026-12-11T10:00:00Z',
+          es_elegible_ahora: true,
+        },
+      ],
+    })),
+    actualizarEntradaError: vi.fn(async (_token, entradaId, payload) => ({
+      id: entradaId,
+      reactivo_id: 'r-uam-1',
+      reactivo_enunciado_resumen: 'Calcula el valor de 2x + 1 cuando x = 3.',
+      tema_id: 'tema-arit',
+      tema_nombre: 'Aritmética básica',
+      materia_id: 'mat-mat',
+      materia_nombre: 'Matemáticas',
+      institucion_id: 'inst-uam',
+      institucion_nombre: 'UAM',
+      estado: 'pendiente' as const,
+      razon: payload.razon ?? 'falta_tiempo_atasco',
+      nota_breve: payload.nota_breve ?? null,
+      veces_fallado: 1,
+      ultimo_fallo_at: '2026-12-10T10:00:00Z',
+      elegible_repaso_at: '2026-12-11T10:00:00Z',
+      es_elegible_ahora: true,
+    })),
+    iniciarRepasoErrores: vi.fn(async () => ({
+      total: 1,
+      items: [
+        {
+          entrada_error_id: 'err-1',
+          reactivo_original_id: 'r-uam-1',
+          es_variacion_equivalente: true,
+          reactivo: {
+            id: 'r-uam-var',
+            tema_id: 'tema-arit',
+            examen_referencia_nombre: 'UAM División CAD',
+            estilo_etiqueta: 'Estilo UAM',
+            num_incisos: 5,
+            tiempo_objetivo_seg: 60,
+            enunciado_md: 'Variación: calcula $2x + 3$ cuando $x = 2$.',
+            estimulo_tipo: 'ninguno' as const,
+            estimulo_contenido: null,
+            opciones: [
+              { clave: 'A', texto_md: '5' },
+              { clave: 'B', texto_md: '7' },
+              { clave: 'C', texto_md: '8' },
+              { clave: 'D', texto_md: '9' },
+              { clave: 'E', texto_md: '10' },
+            ],
+          },
+        },
+      ],
+    })),
+    responderRepasoError: vi.fn(async () => ({
+      entrada_error_id: 'err-1',
+      estado_nuevo: 'superada' as const,
+      superada: true,
+      es_correcto: true,
+      atasco_tiempo: false,
+      respuesta_correcta: 'B',
+      explicacion_elegida_md: '2(2) + 3 = 7.',
+      explicacion_correcta_md: '2(2) + 3 = 7.',
+      desarrollo_paso_a_paso_md: 'Multiplicamos 2 por 2 y sumamos 3.',
     })),
     ...overrides,
   };
@@ -1114,5 +1197,50 @@ describe('estudIAmx Web Shell & Auth', () => {
       'pc-1',
       'reasignar_horas',
     );
+  });
+
+  it('permite etiquetar razón en feedback y superar Entrada de error en Repasar pendientes con variación equivalente', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    // Etiquetado 1-toque desde Práctica
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar práctica en modo foco' }));
+    await user.click(await screen.findByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Error de lectura / trampa' }));
+    expect(apiClient.actualizarEntradaError).toHaveBeenCalledWith('valid-token', 'err-1', {
+      razon: 'error_lectura',
+      nota_breve: undefined,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Salir de Foco' }));
+
+    // Cuaderno de errores: filtros y Repasar pendientes
+    await user.click(screen.getByRole('button', { name: 'Cuaderno de errores' }));
+    expect(
+      await screen.findByText('Calcula el valor de 2x + 1 cuando x = 3.'),
+    ).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Estado'), 'pendiente');
+    expect(apiClient.getErrores).toHaveBeenCalledWith(
+      'valid-token',
+      expect.objectContaining({ estado: 'pendiente' }),
+    );
+
+    await user.click(screen.getByRole('button', { name: /Repasar pendientes \(1\)/i }));
+    expect(await screen.findByText('Variación equivalente')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
+    expect(await screen.findByText('Superada.')).toBeInTheDocument();
   });
 });

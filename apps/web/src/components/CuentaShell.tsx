@@ -4,6 +4,7 @@ import iconoOscuro from '../assets/logos/oscuro/estudIAmx-icono.svg';
 import { DESTINATIONS, DestinationId } from '../data/destinations';
 import { ApiClient, AspirantePerfil, TemaPreferido } from '../types/auth';
 import { CatalogoExplorer } from './CatalogoExplorer';
+import { CuadernoErroresView } from './CuadernoErroresView';
 import { DiagnosticoView } from './DiagnosticoView';
 import { EntrevistaInicial } from './EntrevistaInicial';
 import { Icon, IconName } from './Icon';
@@ -239,6 +240,8 @@ export function CuentaShell({
               onFocusChange={setInFocusMode}
               onLaunchConsumed={() => setPendingPracticaLaunch(null)}
             />
+          ) : selectedItem.id === 'errores-cola' ? (
+            <CuadernoErroresView accessToken={accessToken} apiClient={apiClient} />
           ) : (
             <article className="card detail-grid">
               <div className="detail-topbar">

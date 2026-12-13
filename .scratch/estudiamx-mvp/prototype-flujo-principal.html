@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PROTOTIPO DESECHABLE · estudIAmx — Flujo Principal (Mafer)</title>
+<!--
+  PLAN DEL PROTOTIPO (Ticket 07 · Wayfinder estudiamx-mvp):
+  Tres variantes estructurales del flujo principal de estudIAmx (Entrevista/Diagnóstico,
+  Plan/Calendario semanal, Práctica de 25 min, Simulacro oficial UNAM y Cuaderno de errores),
+  conmutables mediante ?variant=A|B|C y la barra flotante inferior, diseñadas para Desktop y
+  Galaxy Tab S9+ (12.4" 16:10) con datos reales del perfil piloto de Mafer.
+-->
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.06);
+    --shadow-md: 0 6px 20px rgba(0,0,0,0.08);
+    --shadow-lg: 0 12px 32px rgba(0,0,0,0.18);
+  }
+  body {
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    padding-bottom: 84px; /* espacio para la barra flotante de prototipo */
+  }
+  button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+  input, textarea, select { font-family: inherit; color: inherit; }
+
+  /* ==================== TEMAS POR VARIANTE ==================== */
+  body[data-variant="A"] {
+    --bg: #FAF8F5;
+    --surface: #FFFFFF;
+    --surface-2: #F3EFE8;
+    --border: #E5DED3;
+    --text: #1C1B18;
+    --muted: #666158;
+    --accent: #B8502A;
+    --accent-soft: #FBECE6;
+    --accent-text: #FFFFFF;
+    --draw-bg: #EEF5EE;
+    --draw-border: #B7D4B9;
+    --draw-text: #22542A;
+    --warn-bg: #FEF4E4;
+    --warn-border: #E8C58E;
+    --warn-text: #8A4F08;
+    --err-bg: #FDECEC;
+    --err-border: #EAB4B4;
+    --err-text: #992626;
+    --ok-bg: #EBF7EF;
+    --ok-text: #1E6A39;
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  body[data-variant="B"] {
+    --bg: #F4F6F9;
+    --surface: #FFFFFF;
+    --surface-2: #EDF1F6;
+    --border: #DCE2EC;
+    --text: #111827;
+    --muted: #5B6475;
+    --accent: #1D4ED8;
+    --accent-soft: #E8F0FE;
+    --accent-text: #FFFFFF;
+    --draw-bg: #ECFDF5;
+    --draw-border: #A7F3D0;
+    --draw-text: #065F46;
+    --warn-bg: #FFFBEB;
+    --warn-border: #FDE68A;
+    --warn-text: #92400E;
+    --err-bg: #FEF2F2;
+    --err-border: #FECACA;
+    --err-text: #991B1B;
+    --ok-bg: #ECFDF5;
+    --ok-text: #065F46;
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  body[data-variant="C"] {
+    --bg: #EFECE6;
+    --surface: #FFFFFF;
+    --surface-2: #F6F4EF;
+    --border: #DDD8CE;
+    --text: #18181B;
+    --muted: #63636B;
+    --accent: #0F766E;
+    --accent-soft: #E6F4F2;
+    --accent-text: #FFFFFF;
+    --draw-bg: #F0F5EC;
+    --draw-border: #C3D9B5;
+    --draw-text: #2B5924;
+    --warn-bg: #FDF6E7;
+    --warn-border: #E7CE99;
+    --warn-text: #7F4D0B;
+    --err-bg: #FCF0F0;
+    --err-border: #E7BFBF;
+    --err-text: #922525;
+    --ok-bg: #EBF7F2;
+    --ok-text: #115E59;
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  /* ==================== UTILIDADES COMUNES ==================== */
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11.5px; font-weight: 600; padding: 2px 8px;
+    border-radius: 999px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--muted);
+    white-space: nowrap;
+  }
+  .badge.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .badge.draw { background: var(--draw-bg); color: var(--draw-text); border-color: var(--draw-border); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
+  .badge.err { background: var(--err-bg); color: var(--err-text); border-color: var(--err-border); }
+  .badge.ok { background: var(--ok-bg); color: var(--ok-text); border-color: transparent; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 9px 15px; border-radius: var(--radius-sm);
+    font-size: 13.5px; font-weight: 600; transition: all 0.12s ease;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  }
+  .btn:hover { filter: brightness(0.97); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn.ghost:hover { background: var(--surface-2); color: var(--text); }
+  .btn.sm { padding: 6px 10px; font-size: 12.5px; }
+  .btn.warn { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
+  .btn.danger { background: var(--err-bg); color: var(--err-text); border-color: var(--err-border); }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); padding: 18px;
+    box-shadow: var(--shadow-sm);
+  }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+  .xs { font-size: 11.5px; }
+  .h-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .h-sub { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .stack-lg { display: flex; flex-direction: column; gap: 18px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .divider { height: 1px; background: var(--border); margin: 10px 0; }
+
+  /* ==================== VARIANTE A: FOCO DIARIO (MESA LIMPIA) ==================== */
+  .va-topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(250, 248, 245, 0.92); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .va-brand { font-family: var(--font-serif); font-size: 19px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .va-nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  .va-nav button {
+    padding: 7px 13px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--muted);
+  }
+  .va-nav button.active { background: var(--text); color: #FFF; }
+  .va-nav button:hover:not(.active) { background: var(--surface-2); color: var(--text); }
+  .va-main { max-width: 820px; margin: 28px auto; padding: 0 24px; }
+  .va-hero {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); padding: 26px;
+    box-shadow: var(--shadow-md);
+  }
+  .va-hero h1 { font-family: var(--font-serif); font-size: 27px; line-height: 1.2; margin: 10px 0 8px; }
+  .va-week-strip {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px;
+  }
+  .va-day-pill {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md);
+    padding: 10px; text-align: left; display: flex; flex-direction: column; gap: 6px;
+  }
+  .va-day-pill.today { border-color: var(--accent); background: var(--accent-soft); }
+  .va-drawer-toggle {
+    width: 100%; text-align: left; padding: 12px 16px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md);
+    font-size: 13.5px; font-weight: 600; display: flex; justify-content: space-between; align-items: center;
+  }
+
+  /* ==================== VARIANTE B: TABLERO SEMANAL (ESTUDIO AMPLIO) ==================== */
+  .vb-shell {
+    display: grid; grid-template-columns: 248px 1fr; min-height: calc(100vh - 84px);
+  }
+  .vb-sidebar {
+    background: var(--surface); border-right: 1px solid var(--border);
+    padding: 18px 14px; display: flex; flex-direction: column; gap: 18px;
+    position: sticky; top: 0; height: calc(100vh - 84px); overflow-y: auto;
+  }
+  .vb-nav-item {
+    width: 100%; text-align: left; padding: 9px 12px; border-radius: var(--radius-sm);
+    font-size: 13.5px; font-weight: 600; color: var(--muted);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .vb-nav-item.active { background: var(--accent-soft); color: var(--accent); }
+  .vb-nav-item:hover:not(.active) { background: var(--surface-2); color: var(--text); }
+  .vb-content { padding: 22px 26px; overflow-x: hidden; }
+  .vb-week-grid {
+    display: grid; grid-template-columns: repeat(7, minmax(130px, 1fr)); gap: 10px;
+    overflow-x: auto; padding-bottom: 6px;
+  }
+  .vb-day-col {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md);
+    padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 270px;
+  }
+  .vb-day-col.today { border-top: 3px solid var(--accent); }
+  .vb-block {
+    padding: 9px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+    background: var(--surface-2); font-size: 12.5px; display: flex; flex-direction: column; gap: 5px;
+  }
+  .vb-block.draw { background: var(--draw-bg); border-color: var(--draw-border); }
+  .vb-block.done { opacity: 0.6; }
+  .vb-block.omitted { opacity: 0.55; border-style: dashed; }
+  .vb-phases-bar {
+    display: grid; grid-template-columns: 4fr 3fr 2fr 1fr; gap: 6px;
+  }
+  .vb-phase-seg {
+    padding: 8px 10px; border-radius: var(--radius-sm); font-size: 12px;
+    border: 1px solid var(--border); background: var(--surface);
+  }
+  .vb-phase-seg.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+  /* ==================== VARIANTE C: SPLIT-VIEW TABLET (GALAXY TAB S9+) ==================== */
+  .vc-shell {
+    display: grid; grid-template-columns: 64px 360px 1fr; min-height: calc(100vh - 84px);
+  }
+  .vc-rail {
+    background: #1C1E21; color: #D4D4D8;
+    display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 8px;
+    position: sticky; top: 0; height: calc(100vh - 84px);
+  }
+  .vc-rail-btn {
+    width: 44px; height: 44px; border-radius: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; color: #A1A1AA; gap: 2px;
+  }
+  .vc-rail-btn.active { background: var(--accent); color: #FFF; }
+  .vc-rail-btn:hover:not(.active) { background: rgba(255,255,255,0.08); color: #FFF; }
+  .vc-master {
+    background: var(--surface-2); border-right: 1px solid var(--border);
+    padding: 18px 16px; overflow-y: auto; height: calc(100vh - 84px); position: sticky; top: 0;
+  }
+  .vc-detail {
+    background: var(--surface); padding: 24px 30px; overflow-y: auto;
+  }
+  .vc-list-item {
+    width: 100%; text-align: left; padding: 12px; border-radius: var(--radius-md);
+    border: 1px solid var(--border); background: var(--surface);
+    display: flex; flex-direction: column; gap: 4px; transition: border-color 0.12s;
+  }
+  .vc-list-item.selected { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+
+  /* ==================== COMPONENTES DE ESTUDIO (COMPARTIDOS EN CONTENIDO) ==================== */
+  .option-btn {
+    width: 100%; text-align: left; padding: 12px 14px;
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--surface); display: flex; gap: 12px; align-items: flex-start;
+    font-size: 14px; transition: all 0.12s;
+  }
+  .option-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--surface-2); }
+  .option-btn.selected { border-color: var(--accent); background: var(--accent-soft); }
+  .option-btn.correct { border-color: #2E7D32; background: var(--ok-bg); }
+  .option-btn.wrong { border-color: #C62828; background: var(--err-bg); }
+  .option-letter {
+    width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+    border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; background: var(--surface-2);
+  }
+  .feedback-box {
+    border-radius: var(--radius-md); padding: 14px 16px; border: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .feedback-box.ok { background: var(--ok-bg); border-color: #A5D6A7; }
+  .feedback-box.err { background: var(--err-bg); border-color: var(--err-border); }
+  .feedback-box.warn { background: var(--warn-bg); border-color: var(--warn-border); }
+
+  .reason-chip {
+    padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  }
+  .reason-chip.active { background: var(--text); color: #FFF; border-color: var(--text); }
+
+  .q-map { display: flex; flex-wrap: wrap; gap: 6px; }
+  .q-dot {
+    width: 34px; height: 34px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface); font-size: 12.5px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; position: relative;
+  }
+  .q-dot.current { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .q-dot.answered { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  .q-dot.flagged::after {
+    content: ""; position: absolute; top: 3px; right: 3px;
+    width: 6px; height: 6px; border-radius: 50%; background: #D97706;
+  }
+
+  /* ==================== BARRA FLOTANTE DE PROTOTIPO (UI.md) ==================== */
+  .proto-bar {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 9999;
+    background: #141517; color: #F4F4F5;
+    border: 1px solid rgba(255,255,255,0.16); border-radius: 999px;
+    padding: 6px 10px; box-shadow: var(--shadow-lg);
+    display: flex; align-items: center; gap: 8px; font-size: 13px;
+    max-width: calc(100vw - 24px);
+  }
+  .proto-bar .arrow-btn {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: rgba(255,255,255,0.1); color: #FFF; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .proto-bar .arrow-btn:hover { background: rgba(255,255,255,0.22); }
+  .proto-label { padding: 0 8px; font-weight: 600; white-space: nowrap; }
+  .proto-tag {
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em;
+    background: #F59E0B; color: #111; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+  }
+  .proto-state-btn {
+    padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(255,255,255,0.12); color: #E4E4E7; margin-left: 4px;
+  }
+  .proto-state-btn:hover { background: rgba(255,255,255,0.22); }
+
+  /* ==================== PANEL DE ESTADO VIVO ==================== */
+  .state-panel {
+    position: fixed; bottom: 72px; right: 18px; z-index: 9998;
+    width: 360px; max-width: calc(100vw - 36px); max-height: 62vh; overflow-y: auto;
+    background: #141517; color: #E4E4E7; border: 1px solid rgba(255,255,255,0.16);
+    border-radius: var(--radius-md); padding: 14px; box-shadow: var(--shadow-lg);
+    font-size: 12px; display: none;
+  }
+  .state-panel.open { display: block; }
+  .state-panel h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #F59E0B; margin-bottom: 8px; }
+  .state-kv { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.08); gap: 8px; }
+  .state-log { margin-top: 8px; font-family: var(--font-mono); font-size: 11px; color: #A1A1AA; }
+
+  /* ==================== RESPONSIVO (TABLET VERTICAL / MÓVIL) ==================== */
+  @media (max-width: 1024px) {
+    .vb-shell { grid-template-columns: 1fr; }
+    .vb-sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    .vc-shell { grid-template-columns: 56px 290px 1fr; }
+  }
+  @media (max-width: 820px) {
+    .vc-shell { grid-template-columns: 1fr; }
+    .vc-rail { position: static; height: auto; flex-direction: row; justify-content: center; padding: 8px; }
+    .vc-master { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    .va-week-strip { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body data-variant="A">
+
+<div id="app"></div>
+
+<!-- Panel de inspección de estado en memoria (Regla 5 de prototype/SKILL.md) -->
+<div id="statePanel" class="state-panel"></div>
+
+<!-- Barra flotante de cambio de variantes (prototype/UI.md) -->
+<div class="proto-bar" role="region" aria-label="Selector de variante del prototipo">
+  <span class="proto-tag">Prototipo</span>
+  <button class="arrow-btn" id="prevVar" title="Variante anterior (←)">←</button>
+  <span class="proto-label" id="varLabel">A · Foco Diario</span>
+  <button class="arrow-btn" id="nextVar" title="Siguiente variante (→)">→</button>
+  <button class="proto-state-btn" id="toggleState">Estado vivo</button>
+</div>
+
+<script>
+/* ============================================================================
+   DATOS Y ESTADO EN MEMORIA (Perfil piloto real de Mafer — sin persistencia)
+   ============================================================================ */
+const VARIANTS = [
+  { id: 'A', name: 'Foco Diario (Mesa limpia)' },
+  { id: 'B', name: 'Tablero Semanal (Estudio amplio)' },
+  { id: 'C', name: 'Split-View Tablet (Galaxy Tab S9+)' }
+];
+
+const REASONS = [
+  'No sabía el concepto / tema',
+  'Error de procedimiento / cálculo',
+  'Error de lectura / trampa',
+  'Confusión entre opciones',
+  'Falta de tiempo / atasco'
+];
+
+const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+const INITIAL_STATE = {
+  variant: 'A',
+  section: 'hoy', // 'entrevista' | 'hoy' | 'practica' | 'simulacro' | 'errores'
+  lastEvent: 'Prototipo iniciado con datos de Mafer (Semana 3 · Fase Cimientos).',
+  showStatePanel: false,
+  vaDrawerOpen: false,
+
+  // Perfil y entrevista
+  mafer: {
+    name: 'Mafer',
+    phase: 'Cimientos',
+    weekNum: 3,
+    horizonMonths: 17,
+    promedioBach: 8.8,
+    interviewStep: 1, // 1: Objetivos, 2: Ranuras y dibujo, 3: Autopercepción + nota, 4: Diagnóstico mini-bloque, 5: Reporte honesto
+    openNote: 'Trabajo en cafetería por la mañana; tengo huecos de 25 min entre turnos y puedo estudiar 60 min por la noche. El dibujo en papel es intocable. Química y cálculo me cuestan mucho.',
+    selfPerception: {
+      'Historia del Arte': 'fuerte',
+      'Español / Comprensión': 'fuerte',
+      'Geometría y Dibujo CAD': 'regular',
+      'Álgebra': 'regular',
+      'Química (IPN Área 1)': 'en cero',
+      'Cálculo (IPN Área 1)': 'en cero'
+    },
+    objectives: [
+      { id: 'unam', inst: 'UNAM', area: 'Área 4', career: 'Diseño Industrial', priority: 'Principal', date: 'Jun 2027', status: 'activo' },
+      { id: 'uam', inst: 'UAM', area: 'División CAD', career: 'Diseño Industrial', priority: 'Principal', date: 'Jul 2027', status: 'activo' },
+      { id: 'inbal', inst: 'INBAL', area: 'Artes Visuales', career: 'Artes Visuales', priority: 'Principal', date: 'Jun 2027', status: 'activo' },
+      { id: 'ipn', inst: 'IPN', area: 'Área 1', career: 'Ing. Bioquímica', priority: 'Secundario', date: 'Jun 2027', status: 'checkpoint', checkpointInWeeks: 5 }
+    ],
+    checkpointDecision: null // null | 'mantener' | 'reasignar' | 'secundario' | 'pausar'
+  },
+
+  // Diagnóstico fraccionado (NO genera entradas en Cuaderno de errores)
+  diagIndex: 0,
+  diagAnswers: {}, // { idx: { choice: number|'skip' } }
+  diagDone: false,
+  diagQuestions: [
+    {
+      id: 'd1', materia: 'Álgebra', tema: 'Despeje de ecuaciones lineales', inst: 'Estilo UNAM',
+      prompt: 'Si 3(x - 2) = 2x + 5, ¿cuál es el valor de x?',
+      options: ['x = 7', 'x = 11', 'x = 1', 'x = -1'],
+      correct: 1
+    },
+    {
+      id: 'd2', materia: 'Química', tema: 'Balanceo y estequiometría básica', inst: 'Estilo IPN',
+      prompt: 'Al balancear la ecuación __Fe + __O₂ → __Fe₂O₃ con los coeficientes enteros más pequeños, ¿qué coeficiente corresponde al O₂?',
+      options: ['2', '3', '4', '6'],
+      correct: 1
+    },
+    {
+      id: 'd3', materia: 'Historia del Arte', tema: 'Vanguardias del siglo XX', inst: 'Estilo UNAM',
+      prompt: '¿Qué movimiento de vanguardia priorizó la descomposición geométrica de la forma y la multiplicidad de puntos de vista?',
+      options: ['Fauvismo', 'Cubismo', 'Surrealismo', 'Futurismo'],
+      correct: 1
+    }
+  ],
+
+  // Calendario semanal (hoy = Mié)
+  todayDay: 'Mié',
+  selectedDay: 'Mié',
+  movingBlockId: null,
+  microAdjustSummary: 'Esta semana subió Álgebra (Patrón de fallo activo en despejes) y se mantuvo protegido tu bloque de dibujo (3×40 min). El bloque omitido del martes no se acumuló hoy.',
+  blocks: [
+    { id: 'b1', day: 'Lun', type: 'practico', title: 'Dibujo en papel (línea y proporción)', duration: 40, slot: 'Larga', inst: 'INBAL / CAD', status: 'completado' },
+    { id: 'b2', day: 'Lun', type: 'practica', title: 'Historia del Arte · Vanguardias', duration: 25, slot: 'Corta (cafetería)', inst: 'UNAM', status: 'completado' },
+    { id: 'b3', day: 'Mar', type: 'practica', title: 'Álgebra · Despeje y signos', duration: 25, slot: 'Corta (cafetería)', inst: 'UNAM / IPN', status: 'omitido' },
+    { id: 'b4', day: 'Mié', type: 'practico', title: 'Dibujo en papel (luz y volumen)', duration: 40, slot: 'Larga', inst: 'INBAL / CAD', status: 'pendiente' },
+    { id: 'b5', day: 'Mié', type: 'practica', title: 'Práctica · Álgebra + Arte (tanda mixta)', duration: 25, slot: 'Corta (cafetería)', inst: 'UNAM / UAM', status: 'pendiente', linkedSection: 'practica' },
+    { id: 'b6', day: 'Mié', type: 'errores', title: 'Repasar pendientes del Cuaderno', duration: 25, slot: 'Corta (cafetería)', inst: 'Cola inteligente', status: 'pendiente', linkedSection: 'errores' },
+    { id: 'b7', day: 'Jue', type: 'practica', title: 'Razonamiento espacial · Vistas CAD', duration: 60, slot: 'Larga (noche)', inst: 'UAM CAD', status: 'pendiente' },
+    { id: 'b8', day: 'Vie', type: 'practico', title: 'Dibujo en papel (carpeta INBAL)', duration: 40, slot: 'Larga', inst: 'INBAL', status: 'pendiente' },
+    { id: 'b9', day: 'Vie', type: 'practica', title: 'Química básica · Enlaces (IPN)', duration: 25, slot: 'Corta (cafetería)', inst: 'IPN · Sec.', status: 'pendiente' },
+    { id: 'b10', day: 'Sáb', type: 'simulacro', title: 'Simulacro de pulso · UNAM Área 4', duration: 180, slot: 'Ventana fin de semana', inst: 'UNAM', status: 'pendiente', linkedSection: 'simulacro' },
+    { id: 'b11', day: 'Dom', type: 'errores', title: 'Revisión ligera post-simulacro', duration: 30, slot: 'Corta', inst: 'Cuaderno', status: 'pendiente', linkedSection: 'errores' }
+  ],
+
+  // Sesión de práctica (25 min)
+  practiceIdx: 0,
+  practiceShowTimer: false,
+  practiceSimulateStuck: false,
+  practiceShowConcept: false,
+  practiceShowSteps: false,
+  practiceReported: {},
+  practiceAnswers: {}, // { qId: { choice, correct, stuck, reason } }
+  practiceQuestions: [
+    {
+      id: 'p1',
+      inst: 'Estilo UNAM (4 incisos)',
+      materia: 'Álgebra',
+      tema: 'Despeje de ecuaciones lineales',
+      targetSec: 75,
+      patternBanner: 'Patrón activo: 3 errores de procedimiento en signos al despejar. Revisa el signo antes de dividir.',
+      conceptTitle: 'Ficha rápida · Regla de signos en despejes',
+      conceptBody: 'Cuando un término cruza el signo igual cambia de operación, no de signo arbitrariamente. Error típico: en -2x = 8, pasar el -2 dividiendo como +2. Siempre conserva el signo del coeficiente que multiplica a x.',
+      prompt: 'Resuelve para x:  4 - 2(x + 3) = 10',
+      options: ['x = -6', 'x = 6', 'x = -4', 'x = 2'],
+      correct: 0,
+      explanations: [
+        'Correcta. 4 - 2x - 6 = 10 → -2x - 2 = 10 → -2x = 12 → x = -6.',
+        'Trampa clásica: dividiste 12 entre 2 olvidando el signo negativo de -2x.',
+        'Sumaste 4 + 6 en lugar de distribuir el -2 sobre +3 (queda -6).',
+        'Pasaste el -2 del lado izquierdo restando en lugar de sumando al 10.'
+      ],
+      steps: [
+        '1. Distribuye el -2 en el paréntesis: 4 - 2x - 6 = 10.',
+        '2. Reduce constantes: -2x - 2 = 10.',
+        '3. Suma 2 en ambos lados: -2x = 12.',
+        '4. Divide entre -2 (conservando el signo): x = -6.'
+      ]
+    },
+    {
+      id: 'p2',
+      inst: 'Estilo UAM CAD (5 incisos)',
+      materia: 'Geometría y Dibujo CAD',
+      tema: 'Escalas y proporción',
+      targetSec: 80,
+      patternBanner: null,
+      conceptTitle: 'Ficha rápida · Lectura de escalas 1:N',
+      conceptBody: 'En escala 1:N, 1 unidad en el plano equivale a N unidades reales. Para pasar de medida real a plano, divide entre N (en la misma unidad). Error típico: mezclar metros con centímetros antes de dividir.',
+      prompt: 'Un muro real mide 6 metros de largo. En un plano arquitectónico a escala 1:50, ¿cuántos centímetros medirá su representación?',
+      options: ['1.2 cm', '12 cm', '30 cm', '120 cm', '3 cm'],
+      correct: 1,
+      explanations: [
+        'Faltó convertir metros a centímetros antes de dividir (6 / 50 = 0.12 m = 12 cm).',
+        'Correcta. 6 m = 600 cm; 600 / 50 = 12 cm en el plano.',
+        'Multiplicaste 6 × 5 en lugar de dividir entre 50.',
+        'Recorriste el punto decimal un lugar de más al convertir metros a centímetros.',
+        'Dividiste 6 entre 2 en lugar de aplicar el factor 1:50.'
+      ],
+      steps: [
+        '1. Convierte la medida real a cm: 6 m × 100 = 600 cm.',
+        '2. Aplica la escala 1:50 dividiendo entre 50: 600 / 50 = 12 cm.'
+      ]
+    },
+    {
+      id: 'p3',
+      inst: 'Estilo UNAM (4 incisos)',
+      materia: 'Historia del Arte',
+      tema: 'Muralismo mexicano',
+      targetSec: 55,
+      patternBanner: null,
+      conceptTitle: 'Ficha rápida · Muralismo mexicano (1920–1950)',
+      conceptBody: 'Impulsado desde la SEP por José Vasconcelos tras la Revolución. Busca arte público monumental con temas históricos y sociales. Distingue a Rivera (narrativa histórica/indígena), Orozco (expresionismo dramático) y Siqueiros (dinamismo poliangular y nuevos materiales).',
+      prompt: '¿Qué rasgo distingue principalmente la obra mural de David Alfaro Siqueiros frente a la de Diego Rivera?',
+      options: [
+        'El uso exclusivo de fresco tradicional con escenas costumbristas estáticas.',
+        'La composición poliangular, el uso de piroxilina y el dinamismo escultórico.',
+        'La renuncia a temas políticos para centrarse en paisajes académicos.',
+        'La influencia directa del arte rococó europeo en la paleta pastel.'
+      ],
+      correct: 1,
+      explanations: [
+        'Eso corresponde más al fresco narrativo de Rivera, no a la experimentación técnica de Siqueiros.',
+        'Correcta. Siqueiros integró perspectiva poliangular (adaptada al espectador en movimiento) y materiales industriales como piroxilina.',
+        'Falso: Siqueiros tuvo una postura política explícita y militante en su obra.',
+        'Distractor anacrónico: el muralismo mexicano rompió con el academicismo europeo.'
+      ],
+      steps: [
+        '1. Identifica la dupla: Siqueiros vs. Rivera.',
+        '2. Asocia a Siqueiros con experimentación técnica (piroxilina, aerógrafo) y perspectiva poliangular.',
+        '3. Descarta las opciones que contradicen el carácter político o técnico del muralismo.'
+      ]
+    }
+  ],
+
+  // Simulacro oficial UNAM Área 4 (demo de 4 reactivos sobre estructura real de 120 / 3h)
+  simState: 'running', // 'running' | 'paused' | 'finished'
+  simEmergencyPauses: 0,
+  simMinutesLeft: 174,
+  simIdx: 0,
+  simAnswers: {}, // { idx: optionIdx }
+  simFlagged: { 1: true },
+  simSentToNotebook: false,
+  simQuestions: [
+    { id: 's1', num: 1, materia: 'Español', prompt: 'Identifica la oración que contiene una metáfora.', options: ['Sus ojos eran como dos faros en la niebla.', 'El tiempo es un río que no regresa.', 'Llovió durante toda la tarde sin parar.', 'Caminó despacio por la calle húmeda.'], correct: 1 },
+    { id: 's2', num: 2, materia: 'Matemáticas', prompt: '¿Cuál es la pendiente de la recta que pasa por los puntos (2, 3) y (6, 11)?', options: ['1/2', '2', '4', '-2'], correct: 1 },
+    { id: 's3', num: 3, materia: 'Historia Universal', prompt: 'La Revolución Industrial del siglo XVIII inició principalmente en:', options: ['Francia', 'Gran Bretaña', 'Alemania', 'Estados Unidos'], correct: 1 },
+    { id: 's4', num: 4, materia: 'Filosofía (Área 4)', prompt: 'Para Aristóteles, la ética tiene como fin último alcanzar la eudaimonía, entendida como:', options: ['El placer sensorial inmediato.', 'La realización plena conforme a la virtud.', 'La obediencia ciega a la ley estatal.', 'La renuncia absoluta a la vida en sociedad.'], correct: 1 }
+  ],
+
+  // Cuaderno de errores y Patrones de fallo
+  errorFilter: 'Todos', // 'Todos' | 'Pendiente' | 'Superada'
+  selectedErrorId: 'e1',
+  reviewQueueActive: false,
+  errors: [
+    {
+      id: 'e1', materia: 'Álgebra', tema: 'Despeje de ecuaciones lineales', inst: 'UNAM',
+      status: 'Pendiente', eligible24h: true, daysAgo: 2,
+      reason: 'Error de procedimiento / cálculo',
+      note: 'Siempre se me va el signo negativo cuando paso dividiendo.',
+      prompt: 'Resuelve: -3x + 4 = 19',
+      variationPrompt: 'Variación equivalente (≥24h): Resuelve -4x + 6 = 22',
+      variationOptions: ['x = -4', 'x = 4', 'x = -7', 'x = 7'],
+      variationCorrect: 0,
+      linkedPattern: 'pat1'
+    },
+    {
+      id: 'e2', materia: 'Geometría y Dibujo CAD', tema: 'Vistas ortogonales', inst: 'UAM CAD',
+      status: 'Pendiente', eligible24h: true, daysAgo: 3,
+      reason: 'Error de lectura / trampa',
+      note: 'Leí vista superior en vez de lateral izquierda.',
+      prompt: 'Identifica la vista lateral izquierda del sólido mostrado.',
+      variationPrompt: 'Variación equivalente (≥24h): Si giras un prisma en L 90° en sentido horario visto desde arriba, ¿qué cara queda al frente?',
+      variationOptions: ['La cara corta original de la izquierda', 'La cara larga trasera', 'La base inferior', 'La cara corta de la derecha'],
+      variationCorrect: 0,
+      linkedPattern: null
+    },
+    {
+      id: 'e3', materia: 'Química', tema: 'Balanceo y estequiometría', inst: 'IPN',
+      status: 'Pendiente', eligible24h: false, daysAgo: 0,
+      reason: 'Falta de tiempo / atasco',
+      note: 'Acerté pero tardé 3m 40s (más de 2× del objetivo).',
+      prompt: 'Calcula la masa molar del H₂SO₄.',
+      variationPrompt: null,
+      linkedPattern: null
+    },
+    {
+      id: 'e4', materia: 'Historia del Arte', tema: 'Renacimiento vs Barroco', inst: 'UNAM',
+      status: 'Superada', eligible24h: true, daysAgo: 5,
+      reason: 'Confusión entre opciones',
+      note: 'Claroscuro dramático = Barroco (Caravaggio).',
+      prompt: '¿Qué estilo emplea el tenebrismo para acentuar el dramatismo?',
+      variationPrompt: null,
+      linkedPattern: null
+    }
+  ],
+  patterns: [
+    {
+      id: 'pat1',
+      status: 'Activo',
+      materia: 'Álgebra',
+      tema: 'Despeje de ecuaciones lineales',
+      reason: 'Error de procedimiento / cálculo',
+      count: 3,
+      synthesis: 'En 3 ejercicios recientes invertiste el signo al dividir entre un coeficiente negativo. Antes de pasar a Cálculo (IPN), conviene fijar este paso en 2 tandas cortas con verificación explícita del signo.',
+      intervention: 'Siguiente práctica abre con ficha de signos + verificación paso crítico. Candado activo sobre Cálculo (prerrequisito).'
+    }
+  ]
+};
+
+let state = JSON.parse(JSON.stringify(INITIAL_STATE));
+
+/* ============================================================================
+   SINCRONIZACIÓN DE VARIANTE (?variant=A|B|C) Y LOG DE ESTADO
+   ============================================================================ */
+function readVariantFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const v = (params.get('variant') || 'A').toUpperCase();
+  return ['A', 'B', 'C'].includes(v) ? v : 'A';
+}
+
+function setVariant(v, pushLog = true) {
+  state.variant = v;
+  document.body.setAttribute('data-variant', v);
+  const url = new URL(window.location.href);
+  url.searchParams.set('variant', v);
+  try { history.replaceState({}, '', url.toString()); } catch (e) {}
+  const meta = VARIANTS.find(x => x.id === v);
+  document.getElementById('varLabel').textContent = `${meta.id} · ${meta.name}`;
+  if (pushLog) logEvent(`Cambio a Variante ${meta.id} (${meta.name})`);
+  render();
+}
+
+function logEvent(msg) {
+  state.lastEvent = msg;
+}
+
+/* ============================================================================
+   ACCIONES INTERACTIVAS EN MEMORIA
+   ============================================================================ */
+function goSection(sec) {
+  state.section = sec;
+  state.reviewQueueActive = false;
+  logEvent(`Navegó a sección: ${sec}`);
+  render();
+}
+
+function setInterviewStep(step) {
+  state.mafer.interviewStep = step;
+  logEvent(`Entrevista/Diagnóstico → paso ${step}`);
+  render();
+}
+
+function cyclePerception(materia) {
+  const order = ['fuerte', 'regular', 'en cero'];
+  const cur = state.mafer.selfPerception[materia];
+  const next = order[(order.indexOf(cur) + 1) % order.length];
+  state.mafer.selfPerception[materia] = next;
+  logEvent(`Autopercepción ${materia}: ${next}`);
+  render();
+}
+
+function answerDiag(choice) {
+  const idx = state.diagIndex;
+  state.diagAnswers[idx] = { choice };
+  if (idx < state.diagQuestions.length - 1) {
+    state.diagIndex++;
+    logEvent(`Diagnóstico reactivo ${idx + 1}: ${choice === 'skip' ? 'No la sé / Saltar' : 'Respondido'} (no entra a Cuaderno)`);
+  } else {
+    state.diagDone = true;
+    state.mafer.interviewStep = 5;
+    logEvent('Mini-bloque de Diagnóstico cerrado → Reporte honesto de brecha generado (0 entradas creadas en Cuaderno).');
+  }
+  render();
+}
+
+function decideCheckpoint(opt) {
+  state.mafer.checkpointDecision = opt;
+  logEvent(`Decisión en Punto de control IPN: ${opt}`);
+  render();
+}
+
+function toggleBlockStatus(id, newStatus) {
+  const b = state.blocks.find(x => x.id === id);
+  if (!b) return;
+  b.status = newStatus;
+  if (newStatus === 'omitido') {
+    logEvent(`Bloque "${b.title}" marcado como Omitido (sin deuda roja; conserva prioridad la próxima semana).`);
+  } else {
+    logEvent(`Bloque "${b.title}" marcado como ${newStatus}.`);
+  }
+  render();
+}
+
+function startMoveBlock(id) {
+  state.movingBlockId = state.movingBlockId === id ? null : id;
+  render();
+}
+
+function moveBlockToDay(id, targetDay) {
+  const b = state.blocks.find(x => x.id === id);
+  if (!b) return;
+  b.day = targetDay;
+  state.movingBlockId = null;
+  logEvent(`Bloque "${b.title}" movido a ${targetDay} con 1 toque.`);
+  render();
+}
+
+function answerPractice(qId, optIdx) {
+  const q = state.practiceQuestions.find(x => x.id === qId);
+  if (!q || state.practiceAnswers[qId]) return;
+  const isCorrect = optIdx === q.correct;
+  const isStuck = isCorrect && state.practiceSimulateStuck;
+  state.practiceAnswers[qId] = {
+    choice: optIdx,
+    correct: isCorrect,
+    stuck: isStuck,
+    reason: isStuck ? 'Falta de tiempo / atasco' : null
+  };
+  if (!isCorrect || isStuck) {
+    const newId = 'e_' + (state.errors.length + 1);
+    state.errors.unshift({
+      id: newId,
+      materia: q.materia,
+      tema: q.tema,
+      inst: q.inst.split(' ')[1] || 'UNAM',
+      status: 'Pendiente',
+      eligible24h: false,
+      daysAgo: 0,
+      reason: isStuck ? 'Falta de tiempo / atasco' : 'Sin etiquetar',
+      note: isStuck ? 'Atasco automático (~2× tiempo objetivo).' : '',
+      prompt: q.prompt,
+      variationPrompt: null,
+      linkedPattern: q.materia === 'Álgebra' ? 'pat1' : null
+    });
+    logEvent(isStuck
+      ? `Acierto con atasco de tiempo (~2×) en ${q.tema} → capturado automáticamente en Cuaderno.`
+      : `Fallo en ${q.tema} → capturado automáticamente en Cuaderno de errores.`);
+  } else {
+    logEvent(`Acierto ágil en ${q.tema}. Dominio de tema actualizado.`);
+  }
+  render();
+}
+
+function tagPracticeReason(qId, reason) {
+  if (!state.practiceAnswers[qId]) return;
+  state.practiceAnswers[qId].reason = reason;
+  const q = state.practiceQuestions.find(x => x.id === qId);
+  const err = state.errors.find(e => e.prompt === q.prompt);
+  if (err) err.reason = reason;
+  logEvent(`Razón etiquetada (1 toque): "${reason}".`);
+  render();
+}
+
+function reportQuestion(qId) {
+  state.practiceReported[qId] = true;
+  logEvent(`Reactivo ${qId} enviado a cuarentena para revisión humana.`);
+  render();
+}
+
+function answerSim(optIdx) {
+  state.simAnswers[state.simIdx] = optIdx;
+  logEvent(`Simulacro UNAM · Reactivo ${state.simIdx + 1} respondido.`);
+  render();
+}
+
+function toggleSimFlag() {
+  state.simFlagged[state.simIdx] = !state.simFlagged[state.simIdx];
+  logEvent(`Simulacro · Bandera "revisar" en reactivo ${state.simIdx + 1}: ${state.simFlagged[state.simIdx] ? 'sí' : 'no'}.`);
+  render();
+}
+
+function toggleSimPause() {
+  if (state.simState === 'running') {
+    state.simState = 'paused';
+    state.simEmergencyPauses++;
+    logEvent(`Pausa de emergencia registrada (#${state.simEmergencyPauses}) en Simulacro UNAM.`);
+  } else {
+    state.simState = 'running';
+    logEvent('Simulacro UNAM reanudado.');
+  }
+  render();
+}
+
+function finishSim() {
+  state.simState = 'finished';
+  logEvent('Simulacro UNAM finalizado. Revisión desacoplada disponible.');
+  render();
+}
+
+function sendSimErrorsToNotebook() {
+  state.simSentToNotebook = true;
+  logEvent('Fallos del simulacro enviados al Cuaderno de errores como Pendientes para bloques cortos posteriores.');
+  render();
+}
+
+function setErrorReason(errId, reason) {
+  const e = state.errors.find(x => x.id === errId);
+  if (e) { e.reason = reason; logEvent(`Razón actualizada en ${e.tema}: ${reason}`); render(); }
+}
+
+function resolveDeferredError(errId, optIdx) {
+  const e = state.errors.find(x => x.id === errId);
+  if (!e) return;
+  if (optIdx === e.variationCorrect) {
+    e.status = 'Superada';
+    logEvent(`Entrada "${e.tema}" marcada como Superada (1 acierto ágil diferido ≥24h).`);
+  } else {
+    logEvent(`Fallo en variación de "${e.tema}" — permanece Pendiente en Cuaderno.`);
+  }
+  render();
+}
+
+/* ============================================================================
+   BLOQUES DE CONTENIDO REUTILIZABLES (DATOS REALES DE MAFER)
+   ============================================================================ */
+function renderInterviewContent() {
+  const m = state.mafer;
+  const steps = ['1. Objetivos', '2. Horarios y dibujo', '3. Nivel y nota', '4. Diagnóstico (sin reloj)', '5. Reporte honesto'];
+  let body = '';
+
+  if (m.interviewStep === 1) {
+    body = `
+      <div class="stack">
+        <div>
+          <div class="h-sub">Tus objetivos de admisión (Jun–Jul 2027)</div>
+          <p class="small muted">Priorizamos ~75% del tiempo teórico a objetivos Principales y ~25% a Secundarios. Todo es editable después.</p>
+        </div>
+        <div class="stack">
+          ${m.objectives.map(o => `
+            <div class="card between" style="padding:12px 14px">
+              <div>
+                <strong>${o.inst} · ${o.career}</strong>
+                <div class="xs muted">${o.area} · Ventana estimada: ${o.date}</div>
+              </div>
+              <div class="row">
+                <span class="badge ${o.priority === 'Principal' ? 'accent' : ''}">${o.priority}</span>
+                ${o.inst === 'UAM' ? `<span class="badge">70/30 · Promedio ${m.promedioBach}</span>` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="between">
+          <span class="xs muted">Paso 1 de 5 · ~5 min en total</span>
+          <button class="btn primary" onclick="setInterviewStep(2)">Continuar a horarios →</button>
+        </div>
+      </div>`;
+  } else if (m.interviewStep === 2) {
+    body = `
+      <div class="stack">
+        <div>
+          <div class="h-sub">Disponibilidad semanal y práctica manual</div>
+          <p class="small muted">En lugar de llenar una cuadrícula 7×24, solo marcamos qué tipo de huecos tienes.</p>
+        </div>
+        <div class="card" style="background:var(--draw-bg); border-color:var(--draw-border)">
+          <div class="between">
+            <div>
+              <strong style="color:var(--draw-text)">Componente práctico protegido: Dibujo en papel</strong>
+              <div class="small" style="color:var(--draw-text)">3 sesiones de 40 min / semana (Lun, Mié, Vie). La teoría nunca desplaza estos bloques.</div>
+            </div>
+            <span class="badge draw">Prioridad fija</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="small"><strong>Ranuras teóricas detectadas:</strong></div>
+          <div class="row" style="margin-top:8px">
+            <span class="badge accent">L–V: 1 hueco corto de 25 min (cafetería)</span>
+            <span class="badge">Jue: 1 bloque largo de 60 min (noche)</span>
+            <span class="badge">Sáb: ventana de simulacro (3h)</span>
+          </div>
+        </div>
+        <div class="between">
+          <button class="btn" onclick="setInterviewStep(1)">← Atrás</button>
+          <button class="btn primary" onclick="setInterviewStep(3)">Continuar a autopercepción →</button>
+        </div>
+      </div>`;
+  } else if (m.interviewStep === 3) {
+    body = `
+      <div class="stack">
+        <div>
+          <div class="h-sub">¿Cómo te sientes hoy en cada materia?</div>
+          <p class="small muted">Toca para cambiar nivel. Empezamos el diagnóstico por algo manejable y comparamos percepción vs. realidad.</p>
+        </div>
+        <div class="stack" style="gap:8px">
+          ${Object.entries(m.selfPerception).map(([mat, lvl]) => `
+            <div class="card between" style="padding:10px 14px">
+              <strong class="small">${mat}</strong>
+              <button class="badge ${lvl === 'fuerte' ? 'ok' : lvl === 'en cero' ? 'warn' : ''}" onclick="cyclePerception('${mat}')">
+                ${lvl.toUpperCase()} ↻
+              </button>
+            </div>
+          `).join('')}
+        </div>
+        <div class="stack" style="gap:6px">
+          <label class="small"><strong>Algo más que deba saber tu plan (opcional):</strong></label>
+          <textarea rows="2" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--surface); font-size:13px">${m.openNote}</textarea>
+        </div>
+        <div class="between">
+          <button class="btn" onclick="setInterviewStep(2)">← Atrás</button>
+          <div class="row">
+            <button class="btn" onclick="goSection('hoy')">Usar plan preliminar sin diagnóstico</button>
+            <button class="btn primary" onclick="setInterviewStep(4)">Hacer mini-diagnóstico (3 reactivos) →</button>
+          </div>
+        </div>
+      </div>`;
+  } else if (m.interviewStep === 4) {
+    const q = state.diagQuestions[state.diagIndex];
+    body = `
+      <div class="stack">
+        <div class="between">
+          <div class="row">
+            <span class="badge accent">Mini-bloque Diagnóstico · ${state.diagIndex + 1} / ${state.diagQuestions.length}</span>
+            <span class="badge">${q.materia}</span>
+            <span class="badge">${q.inst}</span>
+          </div>
+          <span class="xs muted">Sin cronómetro visible · No entra al Cuaderno de errores</span>
+        </div>
+        <div class="card stack">
+          <div style="font-size:16px; font-weight:600">${q.prompt}</div>
+          <div class="stack" style="gap:8px">
+            ${q.options.map((op, i) => `
+              <button class="option-btn" onclick="answerDiag(${i})">
+                <span class="option-letter">${'ABCD'[i]}</span>
+                <span>${op}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="between" style="margin-top:6px">
+            <button class="btn warn sm" onclick="answerDiag('skip')">No la sé / Saltar (mejor que adivinar)</button>
+            <span class="xs muted">El resultado se muestra al cerrar el mini-bloque.</span>
+          </div>
+        </div>
+      </div>`;
+  } else {
+    const answered = Object.entries(state.diagAnswers);
+    const skips = answered.filter(([, a]) => a.choice === 'skip').length;
+    const hits = answered.filter(([i, a]) => a.choice === state.diagQuestions[i].correct).length;
+    body = `
+      <div class="stack">
+        <div class="card stack">
+          <div class="between">
+            <div class="h-sub">Resumen honesto del diagnóstico</div>
+            <span class="badge ok">0 entradas enviadas al Cuaderno</span>
+          </div>
+          <p class="small">
+            Resultado de este mini-bloque: <strong>${hits}/${state.diagQuestions.length} aciertos</strong> y <strong>${skips} marcados como "No la sé"</strong>.
+            Tu base en Historia del Arte es sólida (coincide con tu percepción). En Álgebra y Química el nivel inicial está por debajo de lo que exige Área 1.
+          </p>
+        </div>
+
+        <div class="feedback-box warn stack">
+          <div class="between">
+            <strong>Punto de control propuesto · IPN Área 1 (Ing. Bioquímica)</strong>
+            <span class="badge warn">Brecha crítica detectada</span>
+          </div>
+          <p class="small">
+            Con tu horario actual (25 min diarios + 1 bloque largo) y partiendo de cero en Química y Cálculo, sostener IPN Área 1 junto con UNAM, UAM e INBAL va justo.
+            No tocamos tus objetivos automáticamente: proponemos agendar un <strong>Punto de control en 5 semanas</strong> para revisar avance real y decidir con datos.
+          </p>
+          <div class="row">
+            ${[
+              ['mantener', 'Mantener y revisar en 5 semanas'],
+              ['reasignar', 'Reasignar horas'],
+              ['secundario', 'Mantener como Secundario (25%)'],
+              ['pausar', 'Pausar IPN por ahora']
+            ].map(([k, lbl]) => `
+              <button class="btn sm ${m.checkpointDecision === k ? 'primary' : ''}" onclick="decideCheckpoint('${k}')">${lbl}</button>
+            `).join('')}
+          </div>
+          ${m.checkpointDecision ? `<div class="xs"><strong>Decisión guardada:</strong> ${m.checkpointDecision}. Tu plan y calendario quedan listos.</div>` : ''}
+        </div>
+
+        <div class="between">
+          <button class="btn" onclick="state.diagIndex=0; state.diagAnswers={}; setInterviewStep(4)">Repetir mini-bloque</button>
+          <button class="btn primary" onclick="goSection('hoy')">Ir a mi Plan y Calendario →</button>
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="stack-lg">
+      <div class="row" style="gap:6px">
+        ${steps.map((s, i) => `
+          <button class="badge ${m.interviewStep === i + 1 ? 'accent' : ''}" onclick="setInterviewStep(${i + 1})">${s}</button>
+        `).join('')}
+      </div>
+      ${body}
+    </div>`;
+}
+
+function renderPracticeContent() {
+  const q = state.practiceQuestions[state.practiceIdx];
+  const ans = state.practiceAnswers[q.id];
+  const letters = 'ABCDE';
+
+  return `
+    <div class="stack">
+      <div class="between">
+        <div class="row">
+          <span class="badge accent">Práctica corta · 25 min</span>
+          <span class="badge">${q.inst}</span>
+          <span class="badge">${q.materia} · ${q.tema}</span>
+        </div>
+        <div class="row">
+          <label class="xs muted" style="display:flex;align-items:center;gap:4px;cursor:pointer">
+            <input type="checkbox" ${state.practiceShowTimer ? 'checked' : ''} onchange="state.practiceShowTimer=this.checked; render()" />
+            Mostrar reloj
+          </label>
+          <label class="xs muted" style="display:flex;align-items:center;gap:4px;cursor:pointer">
+            <input type="checkbox" ${state.practiceSimulateStuck ? 'checked' : ''} onchange="state.practiceSimulateStuck=this.checked; render()" />
+            Simular atasco (~2×)
+          </label>
+          ${state.practiceShowTimer ? `<span class="badge">⏱ 01:12 / obj ${q.targetSec}s</span>` : `<span class="xs muted">Tiempo silencioso activo</span>`}
+        </div>
+      </div>
+
+      ${q.patternBanner ? `
+        <div class="feedback-box warn small">
+          <strong>Intervención por patrón activo:</strong> ${q.patternBanner}
+        </div>` : ''}
+
+      <div class="card stack">
+        <div class="between">
+          <span class="xs muted">Reactivo ${state.practiceIdx + 1} de ${state.practiceQuestions.length} · Guardado progresivo (puedes cerrar cuando quieras)</span>
+          <button class="btn sm ghost" onclick="state.practiceShowConcept=!state.practiceShowConcept; render()">
+            ${state.practiceShowConcept ? 'Ocultar ficha de concepto' : 'Ver ficha de concepto (~250 pal.)'}
+          </button>
+        </div>
+
+        ${state.practiceShowConcept ? `
+          <div class="feedback-box small">
+            <strong>${q.conceptTitle}</strong>
+            <p style="margin-top:4px">${q.conceptBody}</p>
+          </div>` : ''}
+
+        <div style="font-size:17px; font-weight:600; line-height:1.4">${q.prompt}</div>
+
+        <div class="stack" style="gap:8px">
+          ${q.options.map((op, i) => {
+            let cls = 'option-btn';
+            if (ans) {
+              if (i === q.correct) cls += ' correct';
+              else if (i === ans.choice) cls += ' wrong';
+            }
+            return `
+              <button class="${cls}" ${ans ? 'disabled' : ''} onclick="answerPractice('${q.id}', ${i})">
+                <span class="option-letter">${letters[i]}</span>
+                <span>${op}</span>
+              </button>`;
+          }).join('')}
+        </div>
+
+        ${ans ? `
+          <div class="feedback-box ${ans.correct && !ans.stuck ? 'ok' : ans.stuck ? 'warn' : 'err'} stack">
+            <div class="between">
+              <strong>
+                ${ans.correct && !ans.stuck ? 'Correcto y a buen ritmo.' : ans.stuck ? 'Correcto, pero con atasco de tiempo (~2×). Enviado al Cuaderno.' : 'Incorrecto. Enviado automáticamente al Cuaderno de errores.'}
+              </strong>
+              <button class="btn sm" onclick="state.practiceShowSteps=!state.practiceShowSteps; render()">
+                ${state.practiceShowSteps ? 'Ocultar desarrollo' : 'Ver paso a paso'}
+              </button>
+            </div>
+            <p class="small"><strong>Tu opción (${letters[ans.choice]}):</strong> ${q.explanations[ans.choice]}</p>
+            ${!ans.correct ? `<p class="small"><strong>Opción correcta (${letters[q.correct]}):</strong> ${q.explanations[q.correct]}</p>` : ''}
+            ${state.practiceShowSteps ? `
+              <div class="small" style="padding-top:6px; border-top:1px solid var(--border)">
+                ${q.steps.map(s => `<div>${s}</div>`).join('')}
+              </div>` : ''}
+
+            ${(!ans.correct || ans.stuck) ? `
+              <div class="stack" style="gap:6px; padding-top:8px; border-top:1px solid var(--border)">
+                <span class="xs"><strong>¿Qué pasó? (1 toque, opcional):</strong></span>
+                <div class="row" style="gap:6px">
+                  ${REASONS.map(r => `
+                    <button class="reason-chip ${ans.reason === r ? 'active' : ''}" onclick="tagPracticeReason('${q.id}', '${r}')">${r}</button>
+                  `).join('')}
+                </div>
+              </div>` : ''}
+          </div>` : ''}
+
+        <div class="between" style="padding-top:6px">
+          <button class="btn sm ghost" onclick="reportQuestion('${q.id}')">
+            ${state.practiceReported[q.id] ? '✓ Enviado a cuarentena' : '⚑ Reportar error en reactivo'}
+          </button>
+          <div class="row">
+            <button class="btn sm" ${state.practiceIdx === 0 ? 'disabled' : ''} onclick="state.practiceIdx--; state.practiceShowSteps=false; render()">← Anterior</button>
+            ${state.practiceIdx < state.practiceQuestions.length - 1
+              ? `<button class="btn sm primary" onclick="state.practiceIdx++; state.practiceShowSteps=false; render()">Siguiente reactivo →</button>`
+              : `<button class="btn sm primary" onclick="goSection('errores')">Cerrar tanda e ir al Cuaderno →</button>`}
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderSimulacroContent() {
+  const q = state.simQuestions[state.simIdx];
+  const answeredCount = Object.keys(state.simAnswers).length;
+
+  if (state.simState === 'finished') {
+    let hits = 0;
+    state.simQuestions.forEach((sq, i) => { if (state.simAnswers[i] === sq.correct) hits++; });
+    return `
+      <div class="card stack">
+        <div class="between">
+          <div>
+            <div class="h-title">Resumen · Simulacro UNAM Área 4</div>
+            <p class="small muted">Extensión oficial: 120 reactivos / 3h (demo de 4 reactivos) · Pausas de emergencia: ${state.simEmergencyPauses}</p>
+          </div>
+          <span class="badge accent">${hits} / ${state.simQuestions.length} aciertos</span>
+        </div>
+        <div class="feedback-box small">
+          <strong>Diagnóstico directo del simulacro:</strong> Ritmo estable. Los fallos y preguntas en blanco ya están registrados como <em>Pendientes</em>. No necesitas revisarlos ahorita si terminaste cansada tras el examen.
+        </div>
+        <div class="row">
+          <button class="btn primary" onclick="sendSimErrorsToNotebook(); goSection('errores')">Revisar errores ahora</button>
+          <button class="btn" onclick="sendSimErrorsToNotebook(); goSection('hoy')">Repartir revisión en bloques cortos de la semana</button>
+          <button class="btn ghost" onclick="state.simState='running'; state.simIdx=0; render()">Volver al examen</button>
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="stack">
+      <div class="card between" style="padding:12px 16px">
+        <div class="row">
+          <strong>Simulacro oficial · UNAM Área 4</strong>
+          <span class="badge">120 reactivos · 3h (demo 4)</span>
+          ${state.simEmergencyPauses > 0 ? `<span class="badge warn">Pausas registradas: ${state.simEmergencyPauses}</span>` : ''}
+        </div>
+        <div class="row">
+          <span class="badge accent" style="font-family:var(--font-mono)">⏱ 02:54:00</span>
+          <button class="btn sm warn" onclick="toggleSimPause()">${state.simState === 'paused' ? 'Reanudar examen' : 'Pausa de emergencia'}</button>
+          <button class="btn sm primary" onclick="finishSim()">Entregar simulacro</button>
+        </div>
+      </div>
+
+      ${state.simState === 'paused' ? `
+        <div class="feedback-box warn">
+          <strong>Examen en pausa de emergencia.</strong> El reloj está detenido y la pausa quedó registrada en tu historial para mantener métricas honestas.
+        </div>` : `
+        <div class="card stack">
+          <div class="between">
+            <span class="badge">${q.materia} · Reactivo ${q.num} de 120</span>
+            <button class="btn sm ${state.simFlagged[state.simIdx] ? 'warn' : ''}" onclick="toggleSimFlag()">
+              ${state.simFlagged[state.simIdx] ? '⚑ Marcado para revisar' : '⚐ Marcar para revisar'}
+            </button>
+          </div>
+          <div style="font-size:16.5px; font-weight:600">${q.prompt}</div>
+          <div class="stack" style="gap:8px">
+            ${q.options.map((op, i) => `
+              <button class="option-btn ${state.simAnswers[state.simIdx] === i ? 'selected' : ''}" onclick="answerSim(${i})">
+                <span class="option-letter">${'ABCD'[i]}</span>
+                <span>${op}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="divider"></div>
+          <div class="between">
+            <div class="q-map">
+              ${state.simQuestions.map((sq, i) => `
+                <button class="q-dot ${i === state.simIdx ? 'current' : ''} ${state.simAnswers[i] !== undefined ? 'answered' : ''} ${state.simFlagged[i] ? 'flagged' : ''}" onclick="state.simIdx=${i}; render()">${sq.num}</button>
+              `).join('')}
+            </div>
+            <div class="row">
+              <span class="xs muted">${answeredCount}/${state.simQuestions.length} contestadas</span>
+              <button class="btn sm" ${state.simIdx === 0 ? 'disabled' : ''} onclick="state.simIdx--; render()">← Anterior</button>
+              <button class="btn sm primary" ${state.simIdx === state.simQuestions.length - 1 ? 'disabled' : ''} onclick="state.simIdx++; render()">Siguiente →</button>
+            </div>
+          </div>
+        </div>`}
+    </div>`;
+}
+
+function renderErrorDetail(err) {
+  if (!err) return `<div class="card muted small">Selecciona una entrada del Cuaderno de errores.</div>`;
+  return `
+    <div class="card stack">
+      <div class="between">
+        <div class="row">
+          <span class="badge ${err.status === 'Superada' ? 'ok' : 'err'}">${err.status}</span>
+          <span class="badge">${err.inst}</span>
+          <span class="badge">${err.materia} · ${err.tema}</span>
+        </div>
+        <span class="xs muted">${err.daysAgo === 0 ? 'Hoy (elegible para superar en 24h)' : `Hace ${err.daysAgo} días · Elegible ≥24h`}</span>
+      </div>
+      <div>
+        <div class="xs muted">Reactivo original:</div>
+        <div style="font-weight:600; margin-top:2px">${err.prompt}</div>
+      </div>
+      <div class="stack" style="gap:6px">
+        <span class="xs muted">Razón del fallo (1 toque):</span>
+        <div class="row" style="gap:6px">
+          ${REASONS.map(r => `
+            <button class="reason-chip ${err.reason === r ? 'active' : ''}" onclick="setErrorReason('${err.id}', '${r}')">${r}</button>
+          `).join('')}
+        </div>
+      </div>
+      ${err.note ? `<div class="small" style="background:var(--surface-2); padding:8px 10px; border-radius:6px"><strong>Tu nota:</strong> ${err.note}</div>` : ''}
+
+      ${err.status === 'Pendiente' && err.eligible24h && err.variationPrompt ? `
+        <div class="feedback-box stack" style="margin-top:4px">
+          <div class="between">
+            <strong class="small">Prueba de superación diferida (≥24h)</strong>
+            <span class="badge accent">1 acierto ágil → Superada</span>
+          </div>
+          <div class="small" style="font-weight:600">${err.variationPrompt}</div>
+          <div class="stack" style="gap:6px">
+            ${err.variationOptions.map((op, i) => `
+              <button class="option-btn" style="padding:8px 12px; font-size:13px" onclick="resolveDeferredError('${err.id}', ${i})">
+                <span class="option-letter">${'ABCD'[i]}</span>
+                <span>${op}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>` : err.status === 'Pendiente' && !err.eligible24h ? `
+        <div class="xs muted">Esta entrada se registró hoy. Aparecerá en tu cola inteligente "Repasar pendientes" pasadas 24 horas para validar retención real.</div>` : ''}
+    </div>`;
+}
+
+function renderErrorsSection(splitMode = false) {
+  const pat = state.patterns[0];
+  const filtered = state.errors.filter(e => state.errorFilter === 'Todos' || e.status === state.errorFilter);
+  const eligibleCount = state.errors.filter(e => e.status === 'Pendiente' && e.eligible24h).length;
+  const selected = state.errors.find(e => e.id === state.selectedErrorId) || filtered[0];
+
+  if (splitMode) {
+    return {
+      master: `
+        <div class="stack">
+          <div class="between">
+            <div class="h-sub">Cuaderno de errores</div>
+            <span class="badge accent">${eligibleCount} listos (≥24h)</span>
+          </div>
+          <button class="btn primary" style="width:100%" onclick="state.selectedErrorId='${(state.errors.find(e=>e.status==='Pendiente'&&e.eligible24h)||state.errors[0]).id}'; render()">
+            Repasar pendientes (cola 25 min)
+          </button>
+          <div class="row" style="gap:4px">
+            ${['Todos', 'Pendiente', 'Superada'].map(f => `
+              <button class="btn sm ${state.errorFilter === f ? 'primary' : ''}" onclick="state.errorFilter='${f}'; render()">${f}</button>
+            `).join('')}
+          </div>
+          <div class="stack" style="gap:8px">
+            ${filtered.map(e => `
+              <button class="vc-list-item ${selected && selected.id === e.id ? 'selected' : ''}" onclick="state.selectedErrorId='${e.id}'; render()">
+                <div class="between">
+                  <strong class="small">${e.tema}</strong>
+                  <span class="badge ${e.status === 'Superada' ? 'ok' : 'err'}">${e.status}</span>
+                </div>
+                <div class="xs muted">${e.materia} · ${e.inst} · ${e.reason}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>`,
+      detail: `
+        <div class="stack-lg">
+          <div class="feedback-box warn stack" style="gap:6px">
+            <div class="between">
+              <strong>Patrón de fallo activo · ${pat.materia} (${pat.count} errores)</strong>
+              <span class="badge warn">Candado → Cálculo</span>
+            </div>
+            <p class="small">${pat.synthesis}</p>
+            <div class="xs"><strong>Acción en tu plan:</strong> ${pat.intervention}</div>
+          </div>
+          ${renderErrorDetail(selected)}
+        </div>`
+    };
+  }
+
+  return `
+    <div class="stack-lg">
+      <div class="card between">
+        <div>
+          <div class="h-sub">Cola inteligente · Repasar pendientes</div>
+          <p class="small muted">Tienes <strong>${eligibleCount} entradas elegibles (≥24h)</strong> priorizando patrones activos y objetivos Principales.</p>
+        </div>
+        <button class="btn primary" onclick="state.selectedErrorId='${(state.errors.find(e=>e.status==='Pendiente'&&e.eligible24h)||state.errors[0]).id}'; render()">
+          Iniciar tanda de 25 min →
+        </button>
+      </div>
+
+      <div class="feedback-box warn stack" style="gap:6px">
+        <div class="between">
+          <strong>Patrón de fallo activo · ${pat.materia} · ${pat.tema}</strong>
+          <span class="badge warn">${pat.count} fallos · Candado sobre Cálculo</span>
+        </div>
+        <p class="small">${pat.synthesis}</p>
+        <div class="xs"><strong>Intervención:</strong> ${pat.intervention}</div>
+      </div>
+
+      <div class="row">
+        ${['Todos', 'Pendiente', 'Superada'].map(f => `
+          <button class="btn sm ${state.errorFilter === f ? 'primary' : ''}" onclick="state.errorFilter='${f}'; render()">${f}</button>
+        `).join('')}
+      </div>
+
+      <div class="stack">
+        ${filtered.map(e => `
+          <div class="card stack" style="gap:8px; padding:14px">
+            <div class="between">
+              <div class="row">
+                <strong>${e.tema}</strong>
+                <span class="badge">${e.materia}</span>
+                <span class="badge">${e.inst}</span>
+              </div>
+              <div class="row">
+                <span class="badge ${e.status === 'Superada' ? 'ok' : 'err'}">${e.status}</span>
+                <button class="btn sm" onclick="state.selectedErrorId='${e.id}'; render()">
+                  ${state.selectedErrorId === e.id ? 'Abierto' : 'Revisar'}
+                </button>
+              </div>
+            </div>
+            <div class="xs muted">Razón: ${e.reason} ${e.note ? `· "${e.note}"` : ''}</div>
+            ${state.selectedErrorId === e.id ? renderErrorDetail(e) : ''}
+          </div>
+        `).join('')}
+      </div>
+    </div>`;
+}
+
+function renderBlockControls(b) {
+  return `
+    <div class="row" style="gap:5px; margin-top:4px">
+      ${b.linkedSection ? `<button class="btn sm primary" onclick="goSection('${b.linkedSection}')">Abrir</button>` : ''}
+      ${b.status !== 'completado' ? `<button class="btn sm" onclick="toggleBlockStatus('${b.id}','completado')">✓ Listo</button>` : ''}
+      ${b.type !== 'practico' && b.status === 'pendiente' ? `<button class="btn sm ghost" onclick="toggleBlockStatus('${b.id}','omitido')">Omitir</button>` : ''}
+      <button class="btn sm ghost" onclick="startMoveBlock('${b.id}')">Mover</button>
+    </div>
+    ${state.movingBlockId === b.id ? `
+      <div class="row" style="gap:4px; margin-top:4px; padding-top:4px; border-top:1px dashed var(--border)">
+        <span class="xs muted">Mover a:</span>
+        ${DAYS.map(d => `<button class="btn sm ${d === b.day ? 'primary' : ''}" style="padding:3px 7px" onclick="moveBlockToDay('${b.id}','${d}')">${d}</button>`).join('')}
+      </div>` : ''}`;
+}
+
+/* ============================================================================
+   VARIANTE A: FOCO DIARIO (MESA LIMPIA)
+   ============================================================================ */
+function renderVariantA() {
+  const navItems = [
+    ['hoy', 'Hoy'],
+    ['practica', 'Práctica 25m'],
+    ['errores', 'Cuaderno'],
+    ['simulacro', 'Simulacro'],
+    ['entrevista', 'Entrevista / Diagnóstico']
+  ];
+  const todayBlocks = state.blocks.filter(b => b.day === state.todayDay);
+  const nextBlock = todayBlocks.find(b => b.status === 'pendiente') || todayBlocks[0];
+  const pendingErrors = state.errors.filter(e => e.status === 'Pendiente' && e.eligible24h).length;
+
+  let main = '';
+  if (state.section === 'hoy') {
+    main = `
+      <div class="stack-lg">
+        <div class="va-hero stack">
+          <div class="between">
+            <span class="badge accent">Miércoles · Fase ${state.mafer.phase} (Sem. ${state.mafer.weekNum})</span>
+            <span class="xs muted">Siguiente bloque sugerido</span>
+          </div>
+          <h1>${nextBlock ? nextBlock.title : 'Día completo'}</h1>
+          <p class="small muted">
+            ${nextBlock ? `${nextBlock.duration} min · ${nextBlock.slot} · ${nextBlock.inst}. Sin decidir nada: toca para empezar.` : 'Terminaste los bloques de hoy. Puedes hacer una sesión libre si tienes tiempo.'}
+          </p>
+          <div class="row">
+            ${nextBlock && nextBlock.linkedSection
+              ? `<button class="btn primary" onclick="goSection('${nextBlock.linkedSection}')">Empezar bloque (${nextBlock.duration} min) →</button>`
+              : `<button class="btn primary" onclick="goSection('practica')">Empezar tanda de 25 min →</button>`}
+            ${nextBlock ? `<button class="btn" onclick="toggleBlockStatus('${nextBlock.id}','completado')">Marcar completado</button>` : ''}
+            <button class="btn ghost" onclick="goSection('errores')">Repasar ${pendingErrors} errores pendientes</button>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="between">
+            <div class="h-sub">Resto de hoy (${state.todayDay})</div>
+            <span class="xs muted">Política anti-deuda: lo omitido ayer no se apila hoy</span>
+          </div>
+          ${todayBlocks.map(b => `
+            <div class="card ${b.type === 'practico' ? '' : ''}" style="${b.type === 'practico' ? 'background:var(--draw-bg);border-color:var(--draw-border)' : ''}">
+              <div class="between">
+                <div>
+                  <strong>${b.title}</strong>
+                  <div class="xs muted">${b.duration} min · ${b.slot} · ${b.inst}</div>
+                </div>
+                <span class="badge ${b.type === 'practico' ? 'draw' : b.status === 'completado' ? 'ok' : ''}">${b.type === 'practico' ? 'Protegido' : b.status}</span>
+              </div>
+              ${renderBlockControls(b)}
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="stack">
+          <div class="h-sub">Semana de un vistazo</div>
+          <div class="va-week-strip">
+            ${DAYS.map(d => {
+              const list = state.blocks.filter(b => b.day === d);
+              return `
+                <button class="va-day-pill ${d === state.todayDay ? 'today' : ''}" onclick="state.todayDay='${d}'; render()">
+                  <div class="between" style="width:100%">
+                    <strong class="small">${d}</strong>
+                    <span class="xs muted">${list.length}</span>
+                  </div>
+                  <div class="xs muted">${list.map(x => x.type === 'practico' ? '✎ Dibujo' : x.type === 'simulacro' ? '⏱ Sim.' : '• Teoría').join('<br>')}</div>
+                </button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div>
+          <button class="va-drawer-toggle" onclick="state.vaDrawerOpen=!state.vaDrawerOpen; render()">
+            <span>Ver Fases, Micro-ajuste semanal y Punto de control IPN</span>
+            <span>${state.vaDrawerOpen ? '▲' : '▼'}</span>
+          </button>
+          ${state.vaDrawerOpen ? `
+            <div class="card stack" style="margin-top:8px">
+              <div class="small"><strong>Micro-ajuste semanal:</strong> ${state.microAdjustSummary}</div>
+              <div class="row">
+                <span class="badge accent">1. Cimientos (actual)</span>
+                <span class="badge">2. Refuerzo dirigido</span>
+                <span class="badge">3. Simulacros (últ. 10–12 sem)</span>
+                <span class="badge">4. Afinación final</span>
+              </div>
+              <div class="feedback-box warn small">
+                <strong>Punto de control IPN Área 1 en 5 semanas:</strong> revisar avance en Química/Cálculo antes de decidir si mantener o reasignar horas.
+              </div>
+            </div>` : ''}
+        </div>
+      </div>`;
+  } else if (state.section === 'entrevista') main = renderInterviewContent();
+  else if (state.section === 'practica') main = renderPracticeContent();
+  else if (state.section === 'simulacro') main = renderSimulacroContent();
+  else main = renderErrorsSection(false);
+
+  return `
+    <header class="va-topbar">
+      <div class="va-brand">estudIAmx <span class="badge">Mafer</span></div>
+      <nav class="va-nav">
+        ${navItems.map(([id, lbl]) => `
+          <button class="${state.section === id ? 'active' : ''}" onclick="goSection('${id}')">${lbl}</button>
+        `).join('')}
+      </nav>
+    </header>
+    <main class="va-main">${main}</main>`;
+}
+
+/* ============================================================================
+   VARIANTE B: TABLERO SEMANAL Y FASES (ESTUDIO AMPLIO)
+   ============================================================================ */
+function renderVariantB() {
+  const nav = [
+    ['hoy', 'Calendario y Ruta', `${state.blocks.filter(b=>b.status==='pendiente').length}`],
+    ['practica', 'Práctica (25 min)', '3'],
+    ['errores', 'Cuaderno de errores', `${state.errors.filter(e=>e.status==='Pendiente').length}`],
+    ['simulacro', 'Simulacro UNAM', '3h'],
+    ['entrevista', 'Entrevista / Diagnóstico', '']
+  ];
+
+  let content = '';
+  if (state.section === 'hoy') {
+    content = `
+      <div class="stack-lg">
+        <div class="between">
+          <div>
+            <div class="h-title">Calendario semanal · Semana ${state.mafer.weekNum}</div>
+            <p class="small muted">${state.microAdjustSummary}</p>
+          </div>
+          <div class="row">
+            <button class="btn" onclick="goSection('practica')">+ Sesión libre</button>
+            <button class="btn primary" onclick="goSection('errores')">Repasar pendientes (25 min)</button>
+          </div>
+        </div>
+
+        <div class="vb-phases-bar">
+          <div class="vb-phase-seg active">1. Cimientos (Actual · Sem 3)</div>
+          <div class="vb-phase-seg">2. Refuerzo dirigido + pulsos</div>
+          <div class="vb-phase-seg">3. Simulacros (últ. 10–12 sem)</div>
+          <div class="vb-phase-seg">4. Afinación</div>
+        </div>
+
+        <div class="vb-week-grid">
+          ${DAYS.map(day => {
+            const list = state.blocks.filter(b => b.day === day);
+            return `
+              <div class="vb-day-col ${day === state.todayDay ? 'today' : ''}">
+                <div class="between">
+                  <strong class="small">${day}</strong>
+                  ${day === state.todayDay ? '<span class="badge accent">Hoy</span>' : ''}
+                </div>
+                ${list.map(b => `
+                  <div class="vb-block ${b.type === 'practico' ? 'draw' : ''} ${b.status === 'completado' ? 'done' : ''} ${b.status === 'omitido' ? 'omitted' : ''}">
+                    <div class="between">
+                      <span class="xs muted">${b.duration}m · ${b.inst}</span>
+                      <span class="xs"><strong>${b.status === 'omitido' ? 'Omitido' : b.status === 'completado' ? '✓' : b.type === 'practico' ? 'Fijo' : ''}</strong></span>
+                    </div>
+                    <div style="font-weight:600; line-height:1.3">${b.title}</div>
+                    ${renderBlockControls(b)}
+                  </div>
+                `).join('')}
+              </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+  } else if (state.section === 'entrevista') content = renderInterviewContent();
+  else if (state.section === 'practica') content = renderPracticeContent();
+  else if (state.section === 'simulacro') content = renderSimulacroContent();
+  else content = renderErrorsSection(false);
+
+  return `
+    <div class="vb-shell">
+      <aside class="vb-sidebar">
+        <div>
+          <div style="font-size:18px; font-weight:800; letter-spacing:-0.02em">estudIAmx</div>
+          <div class="xs muted">Piloto · Mafer (Jun–Jul 2027)</div>
+        </div>
+        <nav class="stack" style="gap:4px">
+          ${nav.map(([id, lbl, cnt]) => `
+            <button class="vb-nav-item ${state.section === id ? 'active' : ''}" onclick="goSection('${id}')">
+              <span>${lbl}</span>
+              ${cnt ? `<span class="badge">${cnt}</span>` : ''}
+            </button>
+          `).join('')}
+        </nav>
+        <div class="divider"></div>
+        <div class="stack" style="gap:8px">
+          <div class="xs muted"><strong>OBJETIVOS (75 / 25)</strong></div>
+          ${state.mafer.objectives.map(o => `
+            <div class="between xs">
+              <span><strong>${o.inst}</strong> · ${o.career.split(' ')[0]}</span>
+              <span class="badge ${o.priority === 'Principal' ? 'accent' : ''}">${o.priority === 'Principal' ? 'Prin.' : 'Sec.'}</span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="feedback-box warn xs">
+          <strong>Punto de control IPN:</strong> en 5 semanas (Química/Cálculo).
+        </div>
+      </aside>
+      <main class="vb-content">${content}</main>
+    </div>`;
+}
+
+/* ============================================================================
+   VARIANTE C: SPLIT-VIEW TABLET (GALAXY TAB S9+ MAESTRO-DETALLE)
+   ============================================================================ */
+function renderVariantC() {
+  const rail = [
+    ['hoy', 'Plan'],
+    ['practica', 'Prác.'],
+    ['errores', 'Error'],
+    ['simulacro', 'Sim.'],
+    ['entrevista', 'Diag.']
+  ];
+
+  let master = '';
+  let detail = '';
+
+  if (state.section === 'hoy') {
+    const dayBlocks = state.blocks.filter(b => b.day === state.selectedDay);
+    const activeBlock = dayBlocks[0] || state.blocks[0];
+    master = `
+      <div class="stack">
+        <div class="between">
+          <div class="h-sub">Agenda semanal</div>
+          <span class="badge accent">Sem. ${state.mafer.weekNum}</span>
+        </div>
+        <div class="row" style="gap:4px">
+          ${DAYS.map(d => `
+            <button class="btn sm ${state.selectedDay === d ? 'primary' : ''}" style="padding:5px 8px" onclick="state.selectedDay='${d}'; render()">${d}</button>
+          `).join('')}
+        </div>
+        <div class="stack" style="gap:8px">
+          ${dayBlocks.map(b => `
+            <div class="vc-list-item ${b.type === 'practico' ? '' : ''}" style="${b.type === 'practico' ? 'background:var(--draw-bg); border-color:var(--draw-border)' : ''}">
+              <div class="between">
+                <strong class="small">${b.title}</strong>
+                <span class="badge ${b.type === 'practico' ? 'draw' : ''}">${b.duration}m</span>
+              </div>
+              <div class="xs muted">${b.slot} · ${b.inst} · ${b.status}</div>
+              ${renderBlockControls(b)}
+            </div>
+          `).join('')}
+        </div>
+        <div class="divider"></div>
+        <div class="xs muted"><strong>Micro-ajuste:</strong> ${state.microAdjustSummary}</div>
+      </div>`;
+
+    detail = `
+      <div class="stack-lg">
+        <div class="between">
+          <div>
+            <span class="badge accent">Lienzo directo · Sin cambiar de pantalla</span>
+            <div class="h-title" style="margin-top:6px">Tanda activa lista para tu hueco de 25 min</div>
+          </div>
+          <button class="btn sm" onclick="goSection('simulacro')">Ir a Simulacro UNAM →</button>
+        </div>
+        ${renderPracticeContent()}
+      </div>`;
+  } else if (state.section === 'practica') {
+    master = `
+      <div class="stack">
+        <div class="h-sub">Tanda de 25 min</div>
+        <p class="xs muted">Toca cualquier reactivo para abrirlo en el lienzo derecho. Guardado progresivo.</p>
+        ${state.practiceQuestions.map((q, i) => {
+          const a = state.practiceAnswers[q.id];
+          return `
+            <button class="vc-list-item ${state.practiceIdx === i ? 'selected' : ''}" onclick="state.practiceIdx=${i}; state.practiceShowSteps=false; render()">
+              <div class="between">
+                <strong class="small">Reactivo ${i + 1} · ${q.materia}</strong>
+                <span class="badge ${a ? (a.correct && !a.stuck ? 'ok' : a.stuck ? 'warn' : 'err') : ''}">
+                  ${a ? (a.correct && !a.stuck ? '✓' : a.stuck ? 'Atasco' : '✗') : 'Pend.'}
+                </span>
+              </div>
+              <div class="xs muted">${q.tema} · ${q.inst}</div>
+            </button>`;
+        }).join('')}
+      </div>`;
+    detail = renderPracticeContent();
+  } else if (state.section === 'errores') {
+    const split = renderErrorsSection(true);
+    master = split.master;
+    detail = split.detail;
+  } else if (state.section === 'simulacro') {
+    master = `
+      <div class="stack">
+        <div class="h-sub">Mapa · UNAM Área 4</div>
+        <p class="xs muted">120 reactivos / 3h (demo de 4). Navegación libre y banderas siempre visibles en tablet.</p>
+        <div class="q-map">
+          ${state.simQuestions.map((sq, i) => `
+            <button class="q-dot ${i === state.simIdx ? 'current' : ''} ${state.simAnswers[i] !== undefined ? 'answered' : ''} ${state.simFlagged[i] ? 'flagged' : ''}" onclick="state.simIdx=${i}; render()">${sq.num}</button>
+          `).join('')}
+        </div>
+        <div class="divider"></div>
+        <div class="xs muted">Pausas de emergencia registradas: <strong>${state.simEmergencyPauses}</strong></div>
+        <button class="btn sm warn" onclick="toggleSimPause()">${state.simState === 'paused' ? 'Reanudar' : 'Pausa de emergencia'}</button>
+        <button class="btn sm primary" onclick="finishSim()">Entregar simulacro</button>
+      </div>`;
+    detail = renderSimulacroContent();
+  } else {
+    master = `
+      <div class="stack">
+        <div class="h-sub">Onboarding Mafer</div>
+        <p class="xs muted">Flujo inicial ~5 min + Diagnóstico fraccionado (no entra al Cuaderno de errores).</p>
+        ${['1. Objetivos', '2. Horarios y dibujo', '3. Autopercepción', '4. Mini-diagnóstico', '5. Reporte honesto'].map((s, i) => `
+          <button class="vc-list-item ${state.mafer.interviewStep === i + 1 ? 'selected' : ''}" onclick="setInterviewStep(${i + 1})">
+            <strong class="small">${s}</strong>
+          </button>
+        `).join('')}
+      </div>`;
+    detail = renderInterviewContent();
+  }
+
+  return `
+    <div class="vc-shell">
+      <aside class="vc-rail">
+        <div style="font-weight:800; font-size:13px; color:#FFF; margin-bottom:8px">eIA</div>
+        ${rail.map(([id, lbl]) => `
+          <button class="vc-rail-btn ${state.section === id ? 'active' : ''}" onclick="goSection('${id}')">${lbl}</button>
+        `).join('')}
+      </aside>
+      <section class="vc-master">${master}</section>
+      <main class="vc-detail">${detail}</main>
+    </div>`;
+}
+
+/* ============================================================================
+   RENDER PRINCIPAL + PANEL DE ESTADO VIVO
+   ============================================================================ */
+function renderStatePanel() {
+  const el = document.getElementById('statePanel');
+  el.className = 'state-panel' + (state.showStatePanel ? ' open' : '');
+  const pendingErr = state.errors.filter(e => e.status === 'Pendiente').length;
+  const solvedErr = state.errors.filter(e => e.status === 'Superada').length;
+  const doneBlocks = state.blocks.filter(b => b.status === 'completado').length;
+  const omittedBlocks = state.blocks.filter(b => b.status === 'omitido').length;
+  el.innerHTML = `
+    <h4>Estado en memoria (Prototipo)</h4>
+    <div class="state-kv"><span>Variante UI</span><strong>${state.variant}</strong></div>
+    <div class="state-kv"><span>Sección activa</span><strong>${state.section}</strong></div>
+    <div class="state-kv"><span>Fase actual</span><strong>${state.mafer.phase} (Sem ${state.mafer.weekNum})</strong></div>
+    <div class="state-kv"><span>Bloques semana</span><strong>${doneBlocks} listos · ${omittedBlocks} omitidos</strong></div>
+    <div class="state-kv"><span>Cuaderno de errores</span><strong>${pendingErr} pend. · ${solvedErr} sup.</strong></div>
+    <div class="state-kv"><span>Patrones activos</span><strong>${state.patterns.length} (Álgebra)</strong></div>
+    <div class="state-kv"><span>Punto de control IPN</span><strong>${state.mafer.checkpointDecision || 'Pendiente (5 sem)'}</strong></div>
+    <div class="state-log">Último cambio:<br>${state.lastEvent}</div>
+  `;
+}
+
+function render() {
+  const app = document.getElementById('app');
+  if (state.variant === 'A') app.innerHTML = renderVariantA();
+  else if (state.variant === 'B') app.innerHTML = renderVariantB();
+  else app.innerHTML = renderVariantC();
+  renderStatePanel();
+}
+
+/* ============================================================================
+   CONTROLES DE LA BARRA FLOTANTE Y TECLADO (← / →)
+   ============================================================================ */
+function cycleVariant(delta) {
+  const idx = VARIANTS.findIndex(v => v.id === state.variant);
+  const next = VARIANTS[(idx + delta + VARIANTS.length) % VARIANTS.length];
+  setVariant(next.id);
+}
+
+document.getElementById('prevVar').addEventListener('click', () => cycleVariant(-1));
+document.getElementById('nextVar').addEventListener('click', () => cycleVariant(1));
+document.getElementById('toggleState').addEventListener('click', () => {
+  state.showStatePanel = !state.showStatePanel;
+  renderStatePanel();
+});
+
+document.addEventListener('keydown', (e) => {
+  const tag = (document.activeElement && document.activeElement.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement && document.activeElement.isContentEditable)) return;
+  if (e.key === 'ArrowLeft') cycleVariant(-1);
+  if (e.key === 'ArrowRight') cycleVariant(1);
+});
+
+setVariant(readVariantFromUrl(), false);
+</script>
+</body>
+</html>

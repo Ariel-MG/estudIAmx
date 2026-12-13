@@ -100,24 +100,23 @@ export function CuadernoErroresView({
     return source.flatMap((m) => m.temas);
   }, [filters.materia_id, materias]);
 
-  function closeEntryAndRestoreFocus(entradaId: string) {
-    setExpandedEntryId(null);
+  function clearRowFeedback(entradaId: string) {
     setRowFeedback((prev) => {
       if (!prev[entradaId]) return prev;
       const next = { ...prev };
       delete next[entradaId];
       return next;
     });
+  }
+
+  function closeEntryAndRestoreFocus(entradaId: string) {
+    setExpandedEntryId(null);
+    clearRowFeedback(entradaId);
     triggerRefs.current[entradaId]?.focus();
   }
 
   function handleToggleEntry(entradaId: string) {
-    setRowFeedback((prev) => {
-      if (!prev[entradaId]) return prev;
-      const next = { ...prev };
-      delete next[entradaId];
-      return next;
-    });
+    clearRowFeedback(entradaId);
     setExpandedEntryId((prev) => (prev === entradaId ? null : entradaId));
   }
 
@@ -188,12 +187,7 @@ export function CuadernoErroresView({
     patch: { razon?: RazonError; nota_breve?: string },
   ) {
     setSavingIds((prev) => ({ ...prev, [entrada.id]: true }));
-    setRowFeedback((prev) => {
-      if (!prev[entrada.id]) return prev;
-      const next = { ...prev };
-      delete next[entrada.id];
-      return next;
-    });
+    clearRowFeedback(entrada.id);
     try {
       const updated = await apiClient.actualizarEntradaError(accessToken, entrada.id, patch);
       setData((prev) =>
@@ -646,12 +640,7 @@ export function CuadernoErroresView({
                                 ...prev,
                                 [entrada.id]: value,
                               }));
-                              setRowFeedback((prev) => {
-                                if (!prev[entrada.id]) return prev;
-                                const next = { ...prev };
-                                delete next[entrada.id];
-                                return next;
-                              });
+                              clearRowFeedback(entrada.id);
                             }}
                           />
                         </div>

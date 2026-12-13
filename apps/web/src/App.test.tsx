@@ -1688,6 +1688,11 @@ describe('estudIAmx Web Shell & Auth', () => {
     await user.click(screen.getByRole('button', { name: '2. Disponibilidad' }));
     expect(await screen.findByRole('heading', { name: /Paso 2/i })).toBeInTheDocument();
     expect(screen.getByText(/90 min\/sem/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Se conserva exacto si no lo ajustas; al ajustar con − o + se alinea a bloques de 40 min/semana.',
+      ),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Continuar a autopercepción' }));
     await user.click(screen.getByRole('button', { name: 'Guardar entrevista' }));
@@ -1715,6 +1720,50 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(vi.mocked(apiClient.saveEntrevista).mock.calls[1][1].cuota_practica_semanal_min).toBe(
       80,
     );
+  });
+
+  it('Entrevista inicial ajusta cuota práctica previa no múltiplo de 40 hacia arriba con + sin disminuir (90 -> 120)', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient({
+      getEntrevista: vi.fn(async () => ({
+        completada: true,
+        cuota_practica_semanal_min: 90,
+        promedio_bachillerato: 8.5,
+        contexto_abierto: null,
+        tiene_componentes_practicos: true,
+        objetivos: [
+          {
+            id: 'obj-inbal',
+            carrera_id: 'car-inbal-av',
+            carrera_nombre: 'Artes Visuales (INBAL)',
+            institucion_nombre: 'INBAL',
+            area_nombre: 'ENPEG La Esmeralda',
+            prioridad: 'principal' as const,
+            estado: 'activo' as const,
+            ventana_inicio: '2027-06-01',
+            ventana_fin: '2027-07-15',
+            fecha_examen_estimada: '2027-06-15',
+          },
+        ],
+        disponibilidad: [],
+        autopercepcion: [],
+      })),
+    });
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: /Entrevista inicial/i }));
+    await user.click(await screen.findByRole('button', { name: '2. Disponibilidad' }));
+    expect(screen.getByText(/90 min\/sem/i)).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Agregar bloque práctico de 40 min/semana' }),
+    );
+    expect(screen.getByText('3 bloques · 120 min/sem')).toBeInTheDocument();
   });
 
   it('renderiza Ficha de concepto y Práctica en Modo foco (5 incisos, atasco, cuarentena, Escape y cola offline)', async () => {

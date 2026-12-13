@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MaiaHilo } from './MaiaHilo';
+import { FocusLayerProvider, useFocusSession } from '../hooks/useFocusSession';
 import { ContextoMaia, EventoMaia, MaiaStreamFn, SolicitudHiloMaia } from '../types/maia';
 
 const CONTEXTO: ContextoMaia = {
@@ -161,19 +162,38 @@ describe('MaiaHilo', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('closes with Escape and restores focus to the trigger button', async () => {
+  it('closes with Escape inside Modo Foco without triggering exit guard, and ignores Escape outside Modo Foco', async () => {
     const { fn } = fakeStream(RESPUESTA_OK('Resta 3.', 2));
     const user = userEvent.setup();
-    render(<MaiaHilo contexto={CONTEXTO} accessToken="tok" stream={fn} />);
 
-    const trigger = screen.getByRole('button', { name: /preguntar a maia sobre este paso/i });
-    await user.click(trigger);
+    function FocusHarness() {
+      const focus = useFocusSession({ inFocus: true, onFocusChange: () => {} });
+      return (
+        <FocusLayerProvider value={focus.layerContext}>
+          <MaiaHilo contexto={CONTEXTO} accessToken="tok" stream={fn} />
+          <div data-testid="guard-state">{focus.activeGuard ?? 'none'}</div>
+        </FocusLayerProvider>
+      );
+    }
+
+    const { unmount } = render(<FocusHarness />);
+    await user.click(screen.getByRole('button', { name: /preguntar a maia sobre este paso/i }));
     expect(screen.getByLabelText(/tu duda/i)).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
     expect(screen.queryByLabelText(/tu duda/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('guard-state')).toHaveTextContent('none');
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /preguntar a maia sobre este paso/i })).toHaveFocus(),
     );
+
+    unmount();
+
+    render(<MaiaHilo contexto={CONTEXTO} accessToken="tok" stream={fn} />);
+    await user.click(screen.getByRole('button', { name: /preguntar a maia sobre este paso/i }));
+    expect(screen.getByLabelText(/tu duda/i)).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.getByLabelText(/tu duda/i)).toBeInTheDocument();
   });
 });

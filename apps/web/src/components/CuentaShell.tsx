@@ -282,7 +282,11 @@ export function CuentaShell({
               onSaved={() => handleSelectItem('plan-resumen')}
             />
           ) : selectedItem.id === 'practica-diagnostico' ? (
-            <DiagnosticoView accessToken={accessToken} apiClient={apiClient} />
+            <DiagnosticoView
+              accessToken={accessToken}
+              apiClient={apiClient}
+              onFocusChange={setInFocusMode}
+            />
           ) : selectedItem.id === 'practica-libre' ? (
             <PracticaFocusView
               accessToken={accessToken}

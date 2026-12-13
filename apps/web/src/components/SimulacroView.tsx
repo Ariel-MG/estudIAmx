@@ -97,8 +97,15 @@ export function SimulacroView({ accessToken, apiClient, onFocusChange }: Simulac
     }
   }, [accessToken, apiClient]);
 
+  const snapshotRestoredRef = useRef(false);
+
   useEffect(() => {
     void loadLauncherData();
+  }, [loadLauncherData]);
+
+  useEffect(() => {
+    if (snapshotRestoredRef.current) return;
+    snapshotRestoredRef.current = true;
     const snap = loadSimulacroSnapshot();
     if (snap && snap.session.reactivos.length > 0) {
       setSession(snap.session);
@@ -109,7 +116,7 @@ export function SimulacroView({ accessToken, apiClient, onFocusChange }: Simulac
       setRemainingMs(Math.max(0, expMs - Date.now()));
       onFocusChange(true);
     }
-  }, [loadLauncherData, onFocusChange]);
+  }, [onFocusChange]);
 
   const handleFinish = useCallback(
     async (cortePorTiempo: boolean) => {

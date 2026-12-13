@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CuentaShell } from './components/CuentaShell';
 import { DefinirPasswordView } from './components/DefinirPasswordView';
 import { EntrevistaInicial } from './components/EntrevistaInicial';
@@ -22,23 +22,98 @@ interface AppProps {
   apiClient?: ApiClient;
 }
 
+function isSameSession(a: AuthSession, b: AuthSession): boolean {
+  return (
+    a.accessToken === b.accessToken &&
+    a.email === b.email &&
+    Boolean(a.debeDefinirPassword) === Boolean(b.debeDefinirPassword)
+  );
+}
+
 export function App({ authClient: injectedAuth, apiClient: injectedApi }: AppProps) {
   const authClient = useMemo(() => injectedAuth ?? createSupabaseAuthClient(), [injectedAuth]);
   const apiClient = useMemo(() => injectedApi ?? createApiClient(), [injectedApi]);
   const { theme, setTheme, toggleTheme } = useTheme();
 
   const [state, setState] = useState<AppState>({ status: 'loading' });
+  const stateRef = useRef<AppState>(state);
+  stateRef.current = state;
+  const verifySeqRef = useRef(0);
+  const inFlightKeyRef = useRef<string | null>(null);
 
   const verifySession = useCallback(
     async (session: AuthSession | null) => {
       if (!session) {
+        verifySeqRef.current += 1;
+        inFlightKeyRef.current = null;
         setState({ status: 'unauthenticated', message: null });
         return;
       }
 
+      const current = stateRef.current;
+
+      if (
+        (current.status === 'authenticated' ||
+          current.status === 'definir-password' ||
+          current.status === 'rejected') &&
+        isSameSession(current.session, session)
+      ) {
+        return;
+      }
+
+      if (
+        current.status === 'authenticated' &&
+        current.session.email === session.email &&
+        !session.debeDefinirPassword
+      ) {
+        setState((prev) => (prev.status === 'authenticated' ? { ...prev, session } : prev));
+        const reqSeq = ++verifySeqRef.current;
+        try {
+          const profile = await apiClient.getMe(session.accessToken);
+          if (reqSeq !== verifySeqRef.current) return;
+          if (profile.tema_preferido === 'claro' || profile.tema_preferido === 'oscuro') {
+            setTheme(profile.tema_preferido);
+          }
+          setState((prev) =>
+            prev.status === 'authenticated' ? { status: 'authenticated', session, profile } : prev,
+          );
+        } catch (err) {
+          if (reqSeq !== verifySeqRef.current) return;
+          if (err instanceof ApiError && err.status === 401) {
+            await authClient.signOut();
+            setState({
+              status: 'unauthenticated',
+              message: 'Tu sesión expiró. Inicia sesión de nuevo.',
+            });
+            return;
+          }
+          if (err instanceof ApiError && err.status === 403) {
+            setState({ status: 'rejected', session });
+          }
+        }
+        return;
+      }
+
+      if (
+        current.status === 'definir-password' &&
+        current.session.email === session.email &&
+        session.debeDefinirPassword
+      ) {
+        setState({ status: 'definir-password', session });
+        return;
+      }
+
+      const key = `${session.accessToken}:${session.email}:${Boolean(session.debeDefinirPassword)}`;
+      if (current.status === 'loading' && inFlightKeyRef.current === key) {
+        return;
+      }
+
+      const reqSeq = ++verifySeqRef.current;
+      inFlightKeyRef.current = key;
       setState({ status: 'loading' });
       try {
         const profile = await apiClient.getMe(session.accessToken);
+        if (reqSeq !== verifySeqRef.current) return;
         if (session.debeDefinirPassword) {
           setState({ status: 'definir-password', session });
           return;
@@ -48,6 +123,7 @@ export function App({ authClient: injectedAuth, apiClient: injectedApi }: AppPro
         }
         setState({ status: 'authenticated', session, profile });
       } catch (err) {
+        if (reqSeq !== verifySeqRef.current) return;
         if (err instanceof ApiError && err.status === 401) {
           await authClient.signOut();
           setState({
@@ -65,6 +141,10 @@ export function App({ authClient: injectedAuth, apiClient: injectedApi }: AppPro
             ? err.message
             : 'No se pudo verificar tu acceso con el servidor.';
         setState({ status: 'error', session, message });
+      } finally {
+        if (reqSeq === verifySeqRef.current) {
+          inFlightKeyRef.current = null;
+        }
       }
     },
     [apiClient, authClient, setTheme],

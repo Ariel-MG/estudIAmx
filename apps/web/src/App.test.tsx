@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -1786,5 +1786,114 @@ describe('Contexto y foco de navegación (ticket 11)', () => {
     const rows = Array.from(document.querySelectorAll<HTMLButtonElement>('.master-list .listitem'));
     await user.click(rows[1]);
     expect(screen.getByRole('main')).not.toHaveFocus();
+  });
+});
+
+describe('Estabilidad de sesión al volver de otra pestaña', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  function createEmittableAuthClient(initialSession: AuthSession) {
+    let currentSession: AuthSession | null = initialSession;
+    const listeners = new Set<(session: AuthSession | null) => void>();
+    const authClient: AuthClient = {
+      getSession: vi.fn(async () => currentSession),
+      signInWithPassword: vi.fn(async () => initialSession),
+      signOut: vi.fn(async () => {
+        currentSession = null;
+        listeners.forEach((cb) => cb(null));
+      }),
+      updatePassword: vi.fn(async () => initialSession),
+      onAuthStateChange: vi.fn((cb) => {
+        listeners.add(cb);
+        return () => {
+          listeners.delete(cb);
+        };
+      }),
+    };
+    return {
+      authClient,
+      emit(next: AuthSession | null) {
+        currentSession = next;
+        listeners.forEach((cb) => cb(next));
+      },
+    };
+  }
+
+  it('no muestra "Verificando sesión…" ni saca de Práctica en Modo foco cuando onAuthStateChange re-emite la misma sesión', async () => {
+    const user = userEvent.setup();
+    const initialSession: AuthSession = {
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+      debeDefinirPassword: false,
+    };
+    const { authClient, emit } = createEmittableAuthClient(initialSession);
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar práctica en modo foco' }));
+
+    expect(await screen.findByText('Estilo UAM')).toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+
+    const opcionB = screen.getByRole('radio', { name: /^Opción B\b/ });
+    await user.click(opcionB);
+    expect(opcionB).toBeChecked();
+
+    const getMeCallsBefore = (apiClient.getMe as ReturnType<typeof vi.fn>).mock.calls.length;
+
+    act(() => {
+      emit({ ...initialSession });
+    });
+
+    expect(screen.queryByText('Verificando sesión…')).not.toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+    expect(screen.getByText('Estilo UAM')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Opción B\b/ })).toBeChecked();
+    expect((apiClient.getMe as ReturnType<typeof vi.fn>).mock.calls.length).toBe(getMeCallsBefore);
+  });
+
+  it('actualiza el accessToken en silencio al refrescar sesión sin desmontar Práctica en Modo foco', async () => {
+    const user = userEvent.setup();
+    const initialSession: AuthSession = {
+      accessToken: 'token-v1',
+      email: 'mafer@estudiamx.test',
+      debeDefinirPassword: false,
+    };
+    const { authClient, emit } = createEmittableAuthClient(initialSession);
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar práctica en modo foco' }));
+
+    expect(await screen.findByText('Estilo UAM')).toBeInTheDocument();
+    const opcionB = screen.getByRole('radio', { name: /^Opción B\b/ });
+    await user.click(opcionB);
+    expect(opcionB).toBeChecked();
+
+    act(() => {
+      emit({ ...initialSession, accessToken: 'token-v2-refreshed' });
+    });
+
+    expect(screen.queryByText('Verificando sesión…')).not.toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+    expect(screen.getByRole('radio', { name: /^Opción B\b/ })).toBeChecked();
+
+    // Verifica que la siguiente petición usa el token refrescado
+    await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
+    await waitFor(() =>
+      expect(apiClient.registrarIntentoPractica).toHaveBeenCalledWith(
+        'token-v2-refreshed',
+        'ps-1',
+        expect.objectContaining({ opcion_elegida: 'B' }),
+      ),
+    );
   });
 });

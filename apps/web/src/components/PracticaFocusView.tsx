@@ -96,6 +96,19 @@ export function PracticaFocusView({
     }
   }, [accessToken, apiClient]);
 
+  const snapshotRestoredRef = useRef(false);
+
+  useEffect(() => {
+    if (snapshotRestoredRef.current) return;
+    snapshotRestoredRef.current = true;
+    const snap = loadActivePracticeSnapshot();
+    if (snap && snap.session.reactivos.length > 0 && !initialLaunch) {
+      setSession(snap.session);
+      setCurrentIdx(Math.min(snap.currentIndex, snap.session.reactivos.length - 1));
+      onFocusChange(true);
+    }
+  }, [initialLaunch, onFocusChange]);
+
   useEffect(() => {
     let active = true;
     void apiClient
@@ -110,13 +123,6 @@ export function PracticaFocusView({
       })
       .catch(() => {});
 
-    const snap = loadActivePracticeSnapshot();
-    if (snap && snap.session.reactivos.length > 0 && !initialLaunch) {
-      setSession(snap.session);
-      setCurrentIdx(Math.min(snap.currentIndex, snap.session.reactivos.length - 1));
-      onFocusChange(true);
-    }
-
     const handleOnline = () => {
       void syncPending();
     };
@@ -125,7 +131,7 @@ export function PracticaFocusView({
       active = false;
       window.removeEventListener('online', handleOnline);
     };
-  }, [accessToken, apiClient, initialLaunch, onFocusChange, syncPending]);
+  }, [accessToken, apiClient, syncPending]);
 
   const startSession = useCallback(
     async (temaId: string, bloqueId?: string | null) => {

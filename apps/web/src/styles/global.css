@@ -397,6 +397,10 @@ svg {
   overflow: hidden;
 }
 
+.shell-app.no-master {
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+}
+
 .rail {
   display: flex;
   flex-direction: column;
@@ -500,6 +504,7 @@ svg {
   line-height: var(--type-caption-line);
   font-weight: 600;
   text-align: center;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2209,13 +2214,85 @@ svg {
   margin: 0;
 }
 
+.cuaderno-entry-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.cuaderno-reason-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-pill);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--type-caption-weight);
+}
+
+.cuaderno-reason-pill.classified {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.cuaderno-reason-pill.unclassified {
+  background: var(--paper);
+  color: var(--muted);
+  border: 1px solid var(--divider);
+}
+
+.cuaderno-note-indicator {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--type-caption-weight);
+}
+
+.cuaderno-entry-editor {
+  display: grid;
+  gap: var(--space-12);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--divider);
+}
+
 .cuaderno-note-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-8);
   align-items: end;
-  padding-top: 10px;
-  border-top: 1px solid var(--divider);
+}
+
+.cuaderno-note-row .form-field {
+  margin-bottom: 0;
+}
+
+.cuaderno-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+.cuaderno-inline-feedback {
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--type-caption-weight);
+  color: var(--muted);
+}
+
+.cuaderno-inline-feedback.is-success {
+  color: var(--success);
+}
+
+.cuaderno-inline-feedback.is-error {
+  color: var(--ochre);
 }
 
 @media (max-width: 780px) {

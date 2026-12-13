@@ -880,7 +880,9 @@ class SolicitudHiloMaia(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     contexto: ContextoMaia
-    turnos: list[TurnoMaia] = Field(default_factory=list, max_length=10)
+    # Hilo abierto en servidor (lo devuelve el evento `inicio`). El historial y el conteo de
+    # turnos viven en servidor: el cliente ya no envía turnos previos.
+    hilo_id: UUID | None = None
     pregunta: str = Field(min_length=1, max_length=600)
 
 
@@ -917,5 +919,5 @@ class SolicitudHiloMaterial(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    turnos: list[TurnoMaia] = Field(default_factory=list, max_length=10)
+    hilo_id: UUID | None = None
     pregunta: str = Field(min_length=1, max_length=600)

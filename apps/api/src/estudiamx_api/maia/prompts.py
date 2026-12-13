@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from estudiamx_api.schemas import SolicitudHiloMaia, TipoContextoMaia
+from collections.abc import Sequence
+
+from estudiamx_api.schemas import SolicitudHiloMaia, TipoContextoMaia, TurnoMaia
 
 LIMITE_TURNOS: dict[TipoContextoMaia, int] = {
     "entrevista_cierre": 3,
@@ -74,9 +76,13 @@ GUARDIA_SIMULACRO = (
 
 
 def construir_mensajes(
-    solicitud: SolicitudHiloMaia, *, documento: str | None = None
+    solicitud: SolicitudHiloMaia,
+    *,
+    historial: Sequence[TurnoMaia] = (),
+    documento: str | None = None,
 ) -> list[dict[str, str]]:
-    """`documento`: fragmentos del Material personal del propio Aspirante, armados en servidor."""
+    """`historial`: turnos previos del hilo guardados en servidor (nunca los del cliente).
+    `documento`: fragmentos del Material personal del propio Aspirante, armados en servidor."""
     ctx = solicitud.contexto
     sistema = "\n\n".join(
         parte
@@ -94,7 +100,7 @@ def construir_mensajes(
         if parte
     )
     mensajes = [{"role": "system", "content": sistema}]
-    for turno in solicitud.turnos:
+    for turno in historial:
         rol = "user" if turno.rol == "aspirante" else "assistant"
         mensajes.append({"role": rol, "content": turno.texto})
     mensajes.append({"role": "user", "content": solicitud.pregunta})

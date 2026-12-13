@@ -25,7 +25,7 @@ function fakeStream(...respuestas: EventoMaia[][]) {
 }
 
 const RESPUESTA_OK = (texto: string, restantes: number, limite = 3): EventoMaia[] => [
-  { tipo: 'inicio', limite_turnos: limite, turno: limite - restantes },
+  { tipo: 'inicio', limite_turnos: limite, turno: limite - restantes, hilo_id: 'hilo-1' },
   { tipo: 'fragmento', texto: texto.slice(0, 6) },
   { tipo: 'fragmento', texto: texto.slice(6) },
   { tipo: 'fin', truncado: false, turnos_restantes: restantes },
@@ -58,10 +58,10 @@ describe('MaiaHilo', () => {
     expect(await screen.findByText('Resta 3 en ambos lados.')).toBeInTheDocument();
     expect(screen.getByText('¿Por qué no es 7?')).toBeInTheDocument();
     expect(screen.getByText(/quedan 2 preguntas/i)).toBeInTheDocument();
-    expect(llamadas[0]).toEqual({ contexto: CONTEXTO, turnos: [], pregunta: '¿Por qué no es 7?' });
+    expect(llamadas[0]).toEqual({ contexto: CONTEXTO, pregunta: '¿Por qué no es 7?' });
   });
 
-  it('sends previous turns so MaIA keeps the thread context', async () => {
+  it('continues the server-side thread by id instead of resending previous turns', async () => {
     const { fn, llamadas } = fakeStream(
       RESPUESTA_OK('B suma en vez de restar.', 2),
       RESPUESTA_OK('La D divide antes de restar.', 1),
@@ -74,10 +74,7 @@ describe('MaiaHilo', () => {
     await user.click(screen.getByRole('button', { name: /^preguntar$/i }));
     await screen.findByText('La D divide antes de restar.');
 
-    expect(llamadas[1].turnos).toEqual([
-      { rol: 'aspirante', texto: '¿Por qué no es B?' },
-      { rol: 'maia', texto: 'B suma en vez de restar.' },
-    ]);
+    expect(llamadas[1]).toEqual({ contexto: CONTEXTO, hilo_id: 'hilo-1', pregunta: '¿Y la D?' });
   });
 
   it('closes the thread input once the turn limit is reached', async () => {
@@ -93,7 +90,7 @@ describe('MaiaHilo', () => {
 
   it('degrades with a non-blocking notice when MaIA is unavailable', async () => {
     const { fn } = fakeStream([
-      { tipo: 'inicio', limite_turnos: 5, turno: 1 },
+      { tipo: 'inicio', limite_turnos: 5, turno: 1, hilo_id: 'hilo-1' },
       {
         tipo: 'no_disponible',
         motivo: 'tope_mensual',
@@ -120,7 +117,7 @@ describe('MaiaHilo', () => {
   it('keeps a partial answer and offers retry when the stream is interrupted', async () => {
     const { fn, llamadas } = fakeStream(
       [
-        { tipo: 'inicio', limite_turnos: 5, turno: 1 },
+        { tipo: 'inicio', limite_turnos: 5, turno: 1, hilo_id: 'hilo-1' },
         { tipo: 'fragmento', texto: 'Primero resta' },
         { tipo: 'interrumpido', mensaje: 'La respuesta de MaIA se interrumpió. Intenta de nuevo.' },
       ],
@@ -133,7 +130,7 @@ describe('MaiaHilo', () => {
     await user.click(screen.getByRole('button', { name: /reintentar/i }));
 
     expect(await screen.findByText('Primero resta 3.')).toBeInTheDocument();
-    expect(llamadas[1]).toEqual({ contexto: CONTEXTO, turnos: [], pregunta: '¿Cómo empiezo?' });
+    expect(llamadas[1]).toEqual({ contexto: CONTEXTO, hilo_id: 'hilo-1', pregunta: '¿Cómo empiezo?' });
   });
 
   it('submits with Enter but not while an IME composition is active', async () => {

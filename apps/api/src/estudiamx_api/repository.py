@@ -265,6 +265,8 @@ class AspiranteRepository(Protocol):
 
     def listar_simulacros(self, aspirante_id: UUID) -> list[SimulacroResumenOut]: ...
 
+    def reactivos_en_simulacro_en_curso(self, aspirante_id: UUID) -> set[str] | None: ...
+
     def get_patrones_y_reajustes(self, aspirante_id: UUID) -> PatronesYReajustesResponse: ...
 
     def ejecutar_micro_ajuste_semanal(self, aspirante_id: UUID) -> MicroAjusteResponse | None: ...
@@ -536,6 +538,9 @@ class InMemoryAspiranteRepository:
 
     def listar_simulacros(self, _aspirante_id: UUID) -> list[SimulacroResumenOut]:
         return []
+
+    def reactivos_en_simulacro_en_curso(self, _aspirante_id: UUID) -> set[str] | None:
+        return None
 
     def get_patrones_y_reajustes(self, _aspirante_id: UUID) -> PatronesYReajustesResponse:
         return PatronesYReajustesResponse(patrones_activos=[], patrones_resueltos=[])

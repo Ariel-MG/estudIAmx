@@ -11,8 +11,17 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
+from uuid import UUID
 
 from estudiamx_api.maia.gasto import LibroGasto
+from estudiamx_api.maia.hilos import (
+    HiloAgotado,
+    HiloNoEncontrado,
+    RegistroHilos,
+    RegistroHilosEnMemoria,
+    RegistroHilosPostgres,
+    TurnoReservado,
+)
 from estudiamx_api.maia.prompts import LIMITE_TURNOS, construir_mensajes
 from estudiamx_api.maia.proveedores import Fragmento, ProveedorChat, ProveedorNoDisponible, Uso
 from estudiamx_api.schemas import SolicitudHiloMaia
@@ -55,12 +64,17 @@ class EventoMaia:
     datos: dict[str, Any] = field(default_factory=dict)
 
 
-class HiloAgotado(Exception):
-    """El mini-hilo ya usó todos sus turnos (3–5 según el contexto)."""
+__all__ = ["HiloAgotado", "HiloNoEncontrado", "TurnoReservado"]
 
 
 class ConsultaNoPermitida(Exception):
     """La consulta no está permitida en esta vista (p. ej. Reactivo en Simulacro en curso)."""
+
+
+MENSAJE_SIMULACRO = (
+    "Durante un Simulacro en curso MaIA no ayuda con Reactivos. "
+    "Podrás preguntar en la revisión al finalizar."
+)
 
 
 def _estimar_tokens(texto: str) -> int:
@@ -80,7 +94,9 @@ class MaiaService:
         libro: LibroGasto,
         config: ConfigMaia | None = None,
         reloj: Callable[[], datetime] | None = None,
+        hilos: RegistroHilos | None = None,
     ) -> None:
+        self._hilos: RegistroHilos = hilos or RegistroHilosEnMemoria()
         self._local = local
         self._respaldo = respaldo
         self._libro = libro
@@ -111,31 +127,65 @@ class MaiaService:
             return False, "tope_mensual"
         return True, "ok"
 
-    def validar(self, solicitud: SolicitudHiloMaia) -> tuple[int, int]:
-        """Devuelve (turno_actual, limite). Lanza si la consulta no procede."""
+    @property
+    def hilos(self) -> RegistroHilos:
+        return self._hilos
+
+    def abrir_turno(self, aspirante_id: UUID, solicitud: SolicitudHiloMaia) -> TurnoReservado:
+        """Reserva en servidor el siguiente turno del mini-hilo. Lanza si la consulta no procede
+        (Reactivo en Simulacro, hilo agotado o ajeno) sin llamar al modelo."""
         ctx = solicitud.contexto
         if ctx.tipo == "reactivo" and ctx.en_simulacro:
-            raise ConsultaNoPermitida(
-                "Durante un Simulacro en curso MaIA no ayuda con Reactivos. "
-                "Podrás preguntar en la revisión al finalizar."
-            )
-        limite = LIMITE_TURNOS[ctx.tipo]
-        turno = sum(1 for t in solicitud.turnos if t.rol == "aspirante") + 1
-        if turno > limite:
-            raise HiloAgotado(
-                f"Este mini-hilo llegó a su límite de {limite} preguntas. "
-                "Abre uno nuevo desde la vista si necesitas otra duda."
-            )
-        return turno, limite
+            raise ConsultaNoPermitida(MENSAJE_SIMULACRO)
+        return self._hilos.reservar_turno(
+            aspirante_id=aspirante_id,
+            hilo_id=solicitud.hilo_id,
+            tipo=ctx.tipo,
+            referencia_id=ctx.referencia_id,
+            pregunta=solicitud.pregunta,
+            limite=LIMITE_TURNOS[ctx.tipo],
+        )
 
     # ------------------------------------------------------------------
     async def responder(
-        self, solicitud: SolicitudHiloMaia, *, documento: str | None = None
+        self,
+        aspirante_id: UUID,
+        solicitud: SolicitudHiloMaia,
+        reservado: TurnoReservado,
+        *,
+        documento: str | None = None,
     ) -> AsyncIterator[EventoMaia]:
-        turno, limite = self.validar(solicitud)
-        yield EventoMaia("inicio", {"limite_turnos": limite, "turno": turno})
+        texto: list[str] = []
+        try:
+            async for evento in self._responder(solicitud, reservado, documento=documento):
+                if evento.tipo == "fragmento":
+                    texto.append(evento.datos["texto"])
+                yield evento
+        finally:
+            respuesta = "".join(texto).strip()
+            if respuesta:
+                await asyncio.to_thread(
+                    self._hilos.registrar_respuesta, aspirante_id, reservado.hilo_id, respuesta[:2000]
+                )
+            else:
+                await asyncio.to_thread(
+                    self._hilos.liberar_turno, aspirante_id, reservado.hilo_id
+                )
 
-        mensajes = construir_mensajes(solicitud, documento=documento)
+    async def _responder(
+        self,
+        solicitud: SolicitudHiloMaia,
+        reservado: TurnoReservado,
+        *,
+        documento: str | None = None,
+    ) -> AsyncIterator[EventoMaia]:
+        turno, limite = reservado.turno, reservado.limite
+        yield EventoMaia(
+            "inicio",
+            {"limite_turnos": limite, "turno": turno, "hilo_id": str(reservado.hilo_id)},
+        )
+
+        mensajes = construir_mensajes(solicitud, historial=reservado.historial, documento=documento)
         tokens_entrada = sum(_estimar_tokens(m["content"]) for m in mensajes)
         excede_local = tokens_entrada > self._config.max_tokens_entrada_local
         if excede_local:
@@ -333,10 +383,16 @@ def crear_servicio_maia(settings: Any) -> MaiaService:
         if settings.database_url
         else LibroGastoEnMemoria()
     )
+    hilos: RegistroHilos = (
+        RegistroHilosPostgres(settings.database_url)
+        if settings.database_url
+        else RegistroHilosEnMemoria()
+    )
     return MaiaService(
         local=local,
         respaldo=respaldo,
         libro=libro,
+        hilos=hilos,
         config=ConfigMaia(
             tope_mensual_usd=Decimal(settings.maia_tope_mensual_usd),
             tarifa_respaldo=Tarifa(

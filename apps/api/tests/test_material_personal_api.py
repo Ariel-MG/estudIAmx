@@ -297,12 +297,12 @@ def test_si_storage_falla_al_borrar_no_se_pierde_el_registro_para_reintentar() -
 # ---------------------------------------------------------------------------
 # Mini-hilo de MaIA sobre el Material personal (SSE, 3–5 turnos, fallback por VRAM)
 # ---------------------------------------------------------------------------
-def _consultar(env: Entorno, material_id: str, pregunta: str, turnos=None, headers=None):
+def _consultar(env: Entorno, material_id: str, pregunta: str, hilo_id=None, headers=None):
     with env.client.stream(
         "POST",
         f"{BASE}/{material_id}/maia",
         headers=headers or env.h_a,
-        json={"pregunta": pregunta, "turnos": turnos or []},
+        json={"pregunta": pregunta} | ({"hilo_id": hilo_id} if hilo_id else {}),
     ) as res:
         assert res.status_code == 200, res.read()
         assert res.headers["content-type"].startswith("text/event-stream")
@@ -346,13 +346,16 @@ def test_mini_hilo_no_procede_si_el_pdf_sigue_procesando() -> None:
 def test_mini_hilo_sobre_material_se_limita_a_5_turnos() -> None:
     env = Entorno(local=ProveedorFalso("local", ["ok"]))
     material_id = _material_listo(env)
-    turnos = []
+    hilo_id = None
     for i in range(5):
-        turnos += [{"rol": "aspirante", "texto": f"pregunta {i}"}, {"rol": "maia", "texto": "ok"}]
+        cuerpo = {"pregunta": f"pregunta {i}"} | ({"hilo_id": hilo_id} if hilo_id else {})
+        res = env.client.post(f"{BASE}/{material_id}/maia", headers=env.h_a, json=cuerpo)
+        assert res.status_code == 200
+        hilo_id = hilo_id or dict(_parsear_sse(res.text))["inicio"]["hilo_id"]
     res = env.client.post(
         f"{BASE}/{material_id}/maia",
         headers=env.h_a,
-        json={"pregunta": "una más", "turnos": turnos[:10]},
+        json={"pregunta": "una más", "hilo_id": hilo_id},
     )
     assert res.status_code == 409
     assert "límite" in res.json()["detail"]

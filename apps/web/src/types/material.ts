@@ -1,4 +1,4 @@
-import type { EventoMaia, TurnoMaia } from './maia';
+import type { EventoMaia } from './maia';
 
 export type EstadoMaterial = 'procesando' | 'listo' | 'error';
 
@@ -21,7 +21,7 @@ export interface MaterialPersonalLista {
 }
 
 export interface SolicitudHiloMaterial {
-  turnos: TurnoMaia[];
+  hilo_id?: string;
   pregunta: string;
 }
 

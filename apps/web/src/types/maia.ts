@@ -15,19 +15,15 @@ export interface ContextoMaia {
   en_simulacro?: boolean;
 }
 
-export interface TurnoMaia {
-  rol: 'aspirante' | 'maia';
-  texto: string;
-}
-
 export interface SolicitudHiloMaia {
   contexto: ContextoMaia;
-  turnos: TurnoMaia[];
+  /** Hilo abierto en servidor (llega en el evento `inicio`); el historial vive en servidor. */
+  hilo_id?: string;
   pregunta: string;
 }
 
 export type EventoMaia =
-  | { tipo: 'inicio'; limite_turnos: number; turno: number }
+  | { tipo: 'inicio'; limite_turnos: number; turno: number; hilo_id?: string }
   | { tipo: 'fragmento'; texto: string }
   | { tipo: 'fin'; truncado: boolean; proveedor?: string; turnos_restantes?: number }
   | { tipo: 'no_disponible'; motivo: string; mensaje: string }

@@ -61,7 +61,6 @@ def _parsear_sse(cuerpo: str) -> list[tuple[str, dict]]:
 
 CUERPO = {
     "contexto": {"tipo": "tema", "titulo": "Fracciones", "detalle": "Suma de fracciones."},
-    "turnos": [],
     "pregunta": "¿Por qué necesito común denominador?",
 }
 
@@ -99,35 +98,59 @@ def test_hilo_requiere_aspirante_autenticado() -> None:
     assert client.post("/api/v1/maia/hilos/mensajes", json=CUERPO).status_code == 401
 
 
-def test_hilo_agotado_responde_409_sin_llamar_al_modelo() -> None:
-    local = ProveedorFalso("local", ["x"])
+def _enviar(client: TestClient, token: str, cuerpo: dict) -> tuple[int, list[tuple[str, dict]]]:
+    resp = client.post(
+        "/api/v1/maia/hilos/mensajes", json=cuerpo, headers={"Authorization": f"Bearer {token}"}
+    )
+    eventos = _parsear_sse(resp.text) if resp.status_code == 200 else []
+    return resp.status_code, eventos
+
+
+def test_el_servidor_cuenta_los_turnos_del_hilo_sin_confiar_en_el_cliente() -> None:
+    local = ProveedorFalso("local", ["ok"])
     client = _client(_servicio(local))
-    turnos = []
-    for i in range(5):
-        turnos += [{"rol": "aspirante", "texto": f"d{i}"}, {"rol": "maia", "texto": f"r{i}"}]
+    token = _token()
 
-    resp = client.post(
-        "/api/v1/maia/hilos/mensajes",
-        json={**CUERPO, "turnos": turnos},
-        headers={"Authorization": f"Bearer {_token()}"},
-    )
+    codigo, eventos = _enviar(client, token, CUERPO)
+    assert codigo == 200
+    inicio = dict(eventos)["inicio"]
+    hilo_id, limite = inicio["hilo_id"], inicio["limite_turnos"]
+    assert limite == 5
+    for _ in range(limite - 1):
+        # El cliente no manda historial: el servidor lo lleva.
+        codigo, _ = _enviar(client, token, {**CUERPO, "hilo_id": hilo_id})
+        assert codigo == 200
 
-    assert resp.status_code == 409
-    assert "límite" in resp.json()["detail"]
-    assert local.llamadas == []
+    llamadas = len(local.llamadas)
+    codigo, _ = _enviar(client, token, {**CUERPO, "hilo_id": hilo_id})
+    assert codigo == 409
+    assert len(local.llamadas) == llamadas
 
 
-def test_reactivo_en_simulacro_en_curso_responde_403() -> None:
-    client = _client(_servicio(ProveedorFalso("local", ["C"])))
-    resp = client.post(
-        "/api/v1/maia/hilos/mensajes",
-        json={
-            "contexto": {"tipo": "reactivo", "titulo": "R1", "en_simulacro": True},
-            "pregunta": "¿cuál es?",
-        },
-        headers={"Authorization": f"Bearer {_token()}"},
-    )
-    assert resp.status_code == 403
+def test_el_historial_del_prompt_sale_del_servidor() -> None:
+    local = ProveedorFalso("local", ["Porque sumas partes iguales."])
+    client = _client(_servicio(local))
+    token = _token()
+    _, eventos = _enviar(client, token, CUERPO)
+    hilo_id = dict(eventos)["inicio"]["hilo_id"]
+
+    _enviar(client, token, {**CUERPO, "hilo_id": hilo_id, "pregunta": "¿Y si son iguales?"})
+
+    mensajes = local.llamadas[-1]
+    assert [m["role"] for m in mensajes[1:]] == ["user", "assistant", "user"]
+    assert mensajes[1]["content"] == CUERPO["pregunta"]
+    assert mensajes[2]["content"] == "Porque sumas partes iguales."
+
+
+def test_un_hilo_ajeno_o_inexistente_responde_404() -> None:
+    client = _client(_servicio(ProveedorFalso("local", ["ok"])))
+    _, eventos = _enviar(client, _token(), CUERPO)
+    hilo_ajeno = dict(eventos)["inicio"]["hilo_id"]
+
+    codigo, _ = _enviar(client, _token(), {**CUERPO, "hilo_id": hilo_ajeno})
+    assert codigo == 404
+    codigo, _ = _enviar(client, _token(), {**CUERPO, "hilo_id": str(uuid4())})
+    assert codigo == 404
 
 
 def test_no_hay_contexto_de_chat_libre_global() -> None:

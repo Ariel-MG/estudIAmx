@@ -4,7 +4,6 @@ import { EventoMaia, SolicitudHiloMaia } from '../types/maia';
 
 const SOLICITUD: SolicitudHiloMaia = {
   contexto: { tipo: 'reactivo', titulo: 'Ecuaciones lineales', detalle: '2x + 3 = 11' },
-  turnos: [],
   pregunta: '¿Por qué no es 7?',
 };
 
@@ -125,7 +124,7 @@ describe('streamMaiaHilo', () => {
 });
 
 describe('streamMaiaMaterial', () => {
-  it('posts turns and question to the material endpoint and parses SSE', async () => {
+  it('posts the question to the material endpoint and parses SSE', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       sseResponse([
         'event: inicio\ndata: {"limite_turnos": 5, "turno": 1}\n\n',
@@ -138,7 +137,7 @@ describe('streamMaiaMaterial', () => {
       streamMaiaMaterial(
         'tok-1',
         'mat-1',
-        { turnos: [], pregunta: '¿Dónde está?' },
+        { pregunta: '¿Dónde está?' },
         { baseUrl: 'http://api.test', fetchFn: fetchMock },
       ),
     );
@@ -147,10 +146,7 @@ describe('streamMaiaMaterial', () => {
       'http://api.test/api/v1/material-personal/mat-1/maia',
       expect.objectContaining({ method: 'POST' }),
     );
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
-      turnos: [],
-      pregunta: '¿Dónde está?',
-    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ pregunta: '¿Dónde está?' });
     expect(eventos.map((e) => e.tipo)).toEqual(['inicio', 'fragmento', 'fin']);
   });
 
@@ -161,7 +157,7 @@ describe('streamMaiaMaterial', () => {
         new Response(JSON.stringify({ detail: 'Material personal no encontrado.' }), { status: 404 }),
       );
     const eventos = await collect(
-      streamMaiaMaterial('t', 'x', { turnos: [], pregunta: 'a' }, { fetchFn: fetchMock }),
+      streamMaiaMaterial('t', 'x', { pregunta: 'a' }, { fetchFn: fetchMock }),
     );
     expect(eventos).toEqual([
       { tipo: 'rechazado', status: 404, mensaje: 'Material personal no encontrado.' },

@@ -65,3 +65,45 @@ BEGIN
         DROP POLICY IF EXISTS material_personal_storage_delete_own ON storage.objects;
     END IF;
 END $$;
+
+-- ---------------------------------------------------------------------------
+-- 4. Mini-hilos de MaIA en servidor: el conteo de turnos (3–5) y el historial que llega al
+--    modelo salen de aquí, no del cliente. Solo el backend escribe; el Aspirante lee lo suyo.
+--    Los hilos sobre un Material personal se borran junto con ese PDF (lo hace el backend).
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.maia_hilos (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    aspirante_id uuid NOT NULL REFERENCES public.aspirantes(id) ON DELETE CASCADE,
+    tipo text NOT NULL CHECK (
+        tipo IN (
+            'entrevista_cierre', 'patron_fallo', 'punto_control', 'reactivo', 'tema',
+            'ayuda_pantalla', 'material_personal'
+        )
+    ),
+    referencia_id text CHECK (referencia_id IS NULL OR length(referencia_id) <= 80),
+    turnos jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(turnos) = 'array'),
+    creado_at timestamptz NOT NULL DEFAULT now(),
+    actualizado_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS maia_hilos_aspirante_idx
+    ON public.maia_hilos (aspirante_id, tipo, referencia_id);
+
+ALTER TABLE public.maia_hilos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.maia_hilos FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.maia_hilos FROM PUBLIC;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON TABLE public.maia_hilos FROM anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON TABLE public.maia_hilos FROM authenticated;
+        GRANT SELECT ON TABLE public.maia_hilos TO authenticated;
+        DROP POLICY IF EXISTS maia_hilos_select_own ON public.maia_hilos;
+        CREATE POLICY maia_hilos_select_own ON public.maia_hilos
+            FOR SELECT TO authenticated
+            USING (auth.uid() = aspirante_id AND public.is_email_whitelisted(auth.jwt() ->> 'email'));
+    END IF;
+END $$;

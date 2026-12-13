@@ -4,11 +4,12 @@ import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from decimal import Decimal
+from uuid import UUID, uuid4
 
 from estudiamx_api.maia.gasto import LibroGastoEnMemoria
 from estudiamx_api.maia.proveedores import Fragmento, ProveedorNoDisponible, Uso
 from estudiamx_api.maia.servicio import ConfigMaia, EventoMaia, MaiaService, Tarifa
-from estudiamx_api.schemas import ContextoMaia, SolicitudHiloMaia, TurnoMaia
+from estudiamx_api.schemas import ContextoMaia, SolicitudHiloMaia
 
 AHORA = datetime(2026, 12, 13, 18, 0, tzinfo=UTC)
 
@@ -48,16 +49,19 @@ class ProveedorFalso:
             yield Fragmento(uso=self.uso)
 
 
-def _solicitud(pregunta: str = "No entendí por qué se despeja x primero.", turnos=None):
+def _solicitud(pregunta: str = "No entendí por qué se despeja x primero.", hilo_id=None):
     return SolicitudHiloMaia(
         contexto=ContextoMaia(
             tipo="reactivo",
             titulo="Ecuaciones lineales",
             detalle="Resuelve 2x + 3 = 11. Correcta: C (x = 4).",
         ),
-        turnos=turnos or [],
+        hilo_id=hilo_id,
         pregunta=pregunta,
     )
+
+
+ASPIRANTE = uuid4()
 
 
 def _servicio(local=None, respaldo=None, *, libro=None, tope="5", **config) -> MaiaService:
@@ -79,7 +83,8 @@ def _servicio(local=None, respaldo=None, *, libro=None, tope="5", **config) -> M
 
 def _recolectar(servicio: MaiaService, solicitud: SolicitudHiloMaia) -> list[EventoMaia]:
     async def run() -> list[EventoMaia]:
-        return [evento async for evento in servicio.responder(solicitud)]
+        reservado = servicio.abrir_turno(ASPIRANTE, solicitud)
+        return [evento async for evento in servicio.responder(ASPIRANTE, solicitud, reservado)]
 
     return asyncio.run(run())
 
@@ -95,7 +100,8 @@ def test_responde_en_streaming_con_el_llm_local_por_defecto() -> None:
     eventos = _recolectar(_servicio(local, respaldo), _solicitud())
 
     assert eventos[0].tipo == "inicio"
-    assert eventos[0].datos == {"limite_turnos": 5, "turno": 1}
+    assert eventos[0].datos["limite_turnos"] == 5
+    assert eventos[0].datos["turno"] == 1
     assert _texto(eventos) == "Despejas x restando 3 en ambos lados."
     assert eventos[-1].tipo == "fin"
     assert eventos[-1].datos["proveedor"] == "local"
@@ -224,19 +230,28 @@ def test_limita_el_mini_hilo_a_su_numero_de_turnos() -> None:
 
     from estudiamx_api.maia.servicio import HiloAgotado
 
-    turnos = []
-    for i in range(3):
-        turnos += [
-            TurnoMaia(rol="aspirante", texto=f"duda {i}"),
-            TurnoMaia(rol="maia", texto=f"respuesta {i}"),
-        ]
+    servicio = _servicio(ProveedorFalso("local", ["x"]), None)
     solicitud = SolicitudHiloMaia(
-        contexto=ContextoMaia(tipo="patron_fallo", titulo="Álgebra"),
-        turnos=turnos,
-        pregunta="otra más",
+        contexto=ContextoMaia(tipo="patron_fallo", titulo="Álgebra"), pregunta="duda"
     )
+    eventos = _recolectar(servicio, solicitud)
+    hilo_id = eventos[0].datos["hilo_id"]
+    siguiente = solicitud.model_copy(update={"hilo_id": UUID(hilo_id)})
+    _recolectar(servicio, siguiente)
+    _recolectar(servicio, siguiente)
     with pytest.raises(HiloAgotado):
-        _recolectar(_servicio(ProveedorFalso("local", ["x"]), None), solicitud)
+        _recolectar(servicio, siguiente)
+
+
+def test_si_maia_no_responde_el_turno_no_se_consume() -> None:
+    servicio = _servicio(None, None)  # sin proveedores: degrada a no_disponible
+    solicitud = SolicitudHiloMaia(
+        contexto=ContextoMaia(tipo="patron_fallo", titulo="Álgebra"), pregunta="duda"
+    )
+    hilo_id = _recolectar(servicio, solicitud)[0].datos["hilo_id"]
+    siguiente = solicitud.model_copy(update={"hilo_id": UUID(hilo_id)})
+    for _ in range(4):
+        assert _recolectar(servicio, siguiente)[0].datos["turno"] == 1
 
 
 def test_no_ayuda_con_reactivos_durante_un_simulacro_en_curso() -> None:
@@ -255,15 +270,13 @@ def test_no_ayuda_con_reactivos_durante_un_simulacro_en_curso() -> None:
 
 
 def test_el_prompt_lleva_contrato_de_voz_contexto_e_historial() -> None:
-    local = ProveedorFalso("local", ["Ok."])
-    turnos = [
-        TurnoMaia(rol="aspirante", texto="¿Por qué no es B?"),
-        TurnoMaia(rol="maia", texto="B suma en vez de restar."),
-    ]
+    local = ProveedorFalso("local", ["B suma en vez de restar."])
+    servicio = _servicio(local, None)
+    hilo_id = _recolectar(servicio, _solicitud("¿Por qué no es B?"))[0].datos["hilo_id"]
 
-    _recolectar(_servicio(local, None), _solicitud("¿Y la D?", turnos))
+    _recolectar(servicio, _solicitud("¿Y la D?", hilo_id))
 
-    mensajes = local.llamadas[0]
+    mensajes = local.llamadas[-1]
     sistema = mensajes[0]["content"]
     assert mensajes[0]["role"] == "system"
     assert "Español de México" in sistema

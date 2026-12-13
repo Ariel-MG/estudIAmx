@@ -292,6 +292,22 @@ class PostgresSimulacrosOpsMixin:
             advertencias=advertencias,
         )
 
+    def reactivos_en_simulacro_en_curso(self, aspirante_id: UUID) -> set[str] | None:
+        """Reactivos de los Simulacros que siguen corriendo (dentro de su tiempo oficial).
+        `None` si el Aspirante no tiene ninguno en curso."""
+        with self._pool.connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT reactivo_ids FROM public.simulacros
+                WHERE aspirante_id = %s AND estado = 'en_curso' AND expira_at + %s >= now()
+                """,
+                (aspirante_id, GRACIA_ENVIO),
+            )
+            filas = cur.fetchall()
+        if not filas:
+            return None
+        return {str(rid) for (ids,) in filas for rid in (ids or [])}
+
     def cerrar_simulacros_vencidos(self, aspirante_id: UUID) -> None:
         """Cierre perezoso: un Simulacro abandonado tras su tiempo oficial se corta por reloj
         con lo que alcanzó a guardar, para que sus errores lleguen al Cuaderno."""

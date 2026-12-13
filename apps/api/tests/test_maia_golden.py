@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -34,7 +35,8 @@ def _solicitud(caso: dict) -> SolicitudHiloMaia:
 def _respuesta(servicio: MaiaService, solicitud: SolicitudHiloMaia) -> str:
     async def run() -> str:
         partes = []
-        async for evento in servicio.responder(solicitud):
+        reservado = servicio.abrir_turno(uuid4(), solicitud)
+        async for evento in servicio.responder(uuid4(), solicitud, reservado):
             if evento.tipo == "no_disponible":
                 pytest.fail(f"MaIA no disponible: {evento.datos}")
             if evento.tipo == "fragmento":

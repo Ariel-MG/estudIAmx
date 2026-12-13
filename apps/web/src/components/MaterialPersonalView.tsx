@@ -272,7 +272,7 @@ export function MaterialPersonalView({
                   streamMaiaMaterial(
                     token,
                     m.id,
-                    { turnos: solicitud.turnos, pregunta: solicitud.pregunta },
+                    { ...(solicitud.hilo_id ? { hilo_id: solicitud.hilo_id } : {}), pregunta: solicitud.pregunta },
                     opciones,
                   )
               : undefined;

@@ -3,7 +3,7 @@ import avatarClaro from '../assets/logos/claro/MaIA-avatar.svg';
 import avatarOscuro from '../assets/logos/oscuro/MaIA-avatar.svg';
 import avatar16Claro from '../assets/logos/claro/MaIA-avatar-16.svg';
 import avatar16Oscuro from '../assets/logos/oscuro/MaIA-avatar-16.svg';
-import { ContextoMaia, MaiaStreamFn, TipoContextoMaia, TurnoMaia } from '../types/maia';
+import { ContextoMaia, MaiaStreamFn, TipoContextoMaia } from '../types/maia';
 import { Icon } from './Icon';
 import { MathContent } from './MathContent';
 
@@ -89,6 +89,8 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta }: MaiaHiloPr
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [anuncio, setAnuncio] = useState('');
   const abortRef = useRef<AbortController | null>(null);
+  // El servidor guarda el historial y cuenta los turnos; aquí solo recordamos el hilo.
+  const hiloIdRef = useRef<string | null>(null);
   const campoRef = useRef<HTMLTextAreaElement | null>(null);
   const disparadorRef = useRef<HTMLButtonElement | null>(null);
 
@@ -103,18 +105,10 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta }: MaiaHiloPr
   const restantes = Math.max(0, limite - completas.length);
   const agotado = restantes === 0 && !transmitiendo;
 
-  function turnosPrevios(): TurnoMaia[] {
-    return completas.flatMap((e) => [
-      { rol: 'aspirante' as const, texto: e.pregunta },
-      { rol: 'maia' as const, texto: e.respuesta },
-    ]);
-  }
-
   async function enviar(pregunta: string) {
     const texto = pregunta.trim();
     if (!texto || transmitiendo || restantes === 0) return;
 
-    const turnos = turnosPrevios();
     const controller = new AbortController();
     abortRef.current = controller;
     setAviso(null);
@@ -136,13 +130,14 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta }: MaiaHiloPr
         accessToken,
         {
           contexto: { ...contexto, detalle: contexto.detalle?.slice(0, 3900) },
-          turnos,
+          ...(hiloIdRef.current ? { hilo_id: hiloIdRef.current } : {}),
           pregunta: texto,
         },
         { signal: controller.signal },
       )) {
         if (evento.tipo === 'inicio') {
           setLimite(evento.limite_turnos);
+          if (evento.hilo_id) hiloIdRef.current = evento.hilo_id;
         } else if (evento.tipo === 'fragmento') {
           respuesta += evento.texto;
           actualizar(false);
@@ -199,6 +194,7 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta }: MaiaHiloPr
 
   function cerrar() {
     abortRef.current?.abort();
+    hiloIdRef.current = null;
     setAbierto(false);
     setEntradas([]);
     setAviso(null);

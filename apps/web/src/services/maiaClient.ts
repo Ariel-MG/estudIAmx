@@ -65,7 +65,7 @@ export function streamMaiaHilo(
 
 /**
  * Mini-hilo sobre un Material personal: el backend arma el contexto con los fragmentos del
- * PDF del propio Aspirante, así que solo se envían turnos y pregunta.
+ * PDF del propio Aspirante, así que solo se envían el hilo y la pregunta.
  */
 export function streamMaiaMaterial(
   accessToken: string,

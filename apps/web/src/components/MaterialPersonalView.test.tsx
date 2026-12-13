@@ -177,7 +177,7 @@ describe('MaterialPersonalView', () => {
     const stream = (_t: string, id: string, solicitud: SolicitudHiloMaterial) => {
       llamadas.push([id, solicitud]);
       const eventos: EventoMaia[] = [
-        { tipo: 'inicio', limite_turnos: 5, turno: 1 },
+        { tipo: 'inicio', limite_turnos: 5, turno: 1, hilo_id: 'hilo-pdf' },
         { tipo: 'fragmento', texto: 'Ocurre en los cloroplastos (p. 12).' },
         { tipo: 'fin', truncado: false, turnos_restantes: 4 },
       ];
@@ -205,7 +205,7 @@ describe('MaterialPersonalView', () => {
     await user.click(screen.getByRole('button', { name: /^preguntar$/i }));
 
     expect(await screen.findByText('Ocurre en los cloroplastos (p. 12).')).toBeInTheDocument();
-    expect(llamadas).toEqual([['listo-1', { turnos: [], pregunta: '¿Dónde ocurre la fotosíntesis?' }]]);
+    expect(llamadas).toEqual([['listo-1', { pregunta: '¿Dónde ocurre la fotosíntesis?' }]]);
   });
 
   it('shows a recoverable error when the list cannot load', async () => {

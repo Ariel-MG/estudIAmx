@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -16,9 +17,12 @@ from estudiamx_api.config import Settings
 from estudiamx_api.dependencies import get_repository, get_whitelisted_claims
 from estudiamx_api.maia.prompts import LIMITE_TURNOS
 from estudiamx_api.maia.servicio import (
+    MENSAJE_SIMULACRO,
     ConsultaNoPermitida,
     HiloAgotado,
+    HiloNoEncontrado,
     MaiaService,
+    TurnoReservado,
     crear_servicio_maia,
 )
 from estudiamx_api.maia.sse import serializar_eventos
@@ -904,30 +908,53 @@ def _registrar_rutas_maia(app: FastAPI) -> None:
     @app.post("/api/v1/maia/hilos/mensajes", tags=["maia"])
     def enviar_mensaje_maia(
         payload: SolicitudHiloMaia,
-        _claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
     ) -> StreamingResponse:
         servicio: MaiaService = app.state.maia_service
-        if payload.contexto.tipo == "material_personal":
+        ctx = payload.contexto
+        if ctx.tipo == "material_personal":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Las consultas sobre Material personal se hacen desde ese PDF.",
             )
-        try:
-            servicio.validar(payload)
-        except HiloAgotado as exc:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-        except ConsultaNoPermitida as exc:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-
-        return StreamingResponse(
-            serializar_eventos(servicio.responder(payload)),
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "X-Accel-Buffering": "no",
-                "Connection": "keep-alive",
-            },
+        if ctx.tipo == "reactivo":
+            # El servidor decide si hay un Simulacro en curso; no se confía en el cliente.
+            bloqueados = repo.reactivos_en_simulacro_en_curso(claims.sub)
+            if bloqueados is not None and (
+                ctx.referencia_id is None or ctx.referencia_id in bloqueados
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN, detail=MENSAJE_SIMULACRO
+                )
+        repo.get_or_create_aspirante(
+            aspirante_id=claims.sub, email=claims.email, default_nombre=claims.nombre_sugerido
         )
+        reservado = _abrir_turno(servicio, claims.sub, payload)
+        return StreamingResponse(
+            serializar_eventos(servicio.responder(claims.sub, payload, reservado)),
+            media_type="text/event-stream",
+            headers=_SSE_HEADERS,
+        )
+
+
+def _abrir_turno(
+    servicio: MaiaService, aspirante_id: UUID, solicitud: SolicitudHiloMaia
+) -> TurnoReservado:
+    """Reserva el turno en servidor antes de abrir el stream (los rechazos son HTTP, no SSE)."""
+    try:
+        return servicio.abrir_turno(aspirante_id, solicitud)
+    except HiloAgotado as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except HiloNoEncontrado as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ConsultaNoPermitida as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except (psycopg.Error, OSError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="MaIA no está disponible por ahora. Puedes seguir estudiando sin interrupciones.",
+        ) from exc
 
 
 _SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"}
@@ -1047,6 +1074,10 @@ def _registrar_rutas_material(app: FastAPI) -> None:
     ) -> None:
         try:
             _servicio().eliminar(claims.sub, material_id)
+            # Los mini-hilos sobre ese PDF contienen su texto privado: se borran con él.
+            maia: MaiaService = app.state.maia_service
+            with contextlib.suppress(psycopg.Error, OSError):
+                maia.hilos.olvidar_referencia(claims.sub, "material_personal", str(material_id))
         except MaterialNoEncontrado as exc:
             raise _no_encontrado() from exc
         except ErrorAlmacen as exc:
@@ -1062,11 +1093,8 @@ def _registrar_rutas_material(app: FastAPI) -> None:
         claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
     ) -> StreamingResponse:
         maia: MaiaService = app.state.maia_service
-        consulta = " ".join([*(t.texto for t in payload.turnos if t.rol == "aspirante"), payload.pregunta])
         try:
-            material, fragmentos = _servicio().contexto_consulta(
-                claims.sub, material_id, consulta
-            )
+            material, _ = _servicio().contexto_consulta(claims.sub, material_id, payload.pregunta)
         except MaterialNoEncontrado as exc:
             raise _no_encontrado() from exc
         except MaterialNoListo as exc:
@@ -1078,19 +1106,26 @@ def _registrar_rutas_material(app: FastAPI) -> None:
                 "titulo": material.nombre_archivo[:160],
                 "referencia_id": str(material.id),
             },
-            turnos=payload.turnos,
+            hilo_id=payload.hilo_id,
             pregunta=payload.pregunta,
         )
+        reservado = _abrir_turno(maia, claims.sub, solicitud)
+        # La búsqueda usa las preguntas previas del hilo guardadas en servidor.
+        consulta = " ".join(
+            [*(t.texto for t in reservado.historial if t.rol == "aspirante"), payload.pregunta]
+        )
         try:
-            maia.validar(solicitud)
-        except HiloAgotado as exc:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+            _, fragmentos = _servicio().contexto_consulta(claims.sub, material_id, consulta)
+        except (MaterialNoEncontrado, MaterialNoListo) as exc:
+            maia.hilos.liberar_turno(claims.sub, reservado.hilo_id)
+            raise _no_encontrado() from exc
         documento = "\n\n".join(f"[p. {f.pagina}] {f.texto}" for f in fragmentos)
         return StreamingResponse(
-            serializar_eventos(maia.responder(solicitud, documento=documento)),
+            serializar_eventos(
+                maia.responder(claims.sub, solicitud, reservado, documento=documento)
+            ),
             media_type="text/event-stream",
             headers=_SSE_HEADERS,
         )
-
 
 app = create_app()

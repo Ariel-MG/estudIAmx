@@ -681,3 +681,25 @@ def test_simulacro_respeta_distribucion_oficial_sin_rellenar_con_otras_materias(
         assert por_materia.get(materia_id, 0) == esperado, materia_id
     assert sim["total_reactivos"] == sum(cuotas.values()) - 3
     assert sim["advertencias"], "Debe avisar que la distribución oficial quedó incompleta"
+
+
+def test_maia_no_ayuda_con_un_reactivo_del_simulacro_en_curso_aunque_el_cliente_no_lo_diga(
+    wave8_client: TestClient, migrated_wave8_db: str
+) -> None:
+    headers = _aspirante_con_entrevista(wave8_client, migrated_wave8_db)
+    sim = _iniciar_uam(wave8_client, headers)
+    reactivo_id = sim["reactivos"][0]["id"]
+    consulta = {
+        "contexto": {"tipo": "reactivo", "titulo": "Reactivo 1", "referencia_id": reactivo_id},
+        "pregunta": "¿Cuál es la correcta?",
+    }
+
+    bloqueada = wave8_client.post("/api/v1/maia/hilos/mensajes", headers=headers, json=consulta)
+    assert bloqueada.status_code == 403
+
+    wave8_client.post(
+        f"/api/v1/simulacros/{sim['simulacro_id']}/finalizar", headers=headers, json={}
+    )
+    # En la revisión, ya cerrado el Simulacro, MaIA sí puede atender la duda.
+    revision = wave8_client.post("/api/v1/maia/hilos/mensajes", headers=headers, json=consulta)
+    assert revision.status_code == 200

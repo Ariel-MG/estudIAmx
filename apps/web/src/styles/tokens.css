@@ -1,0 +1,88 @@
+/* Fuente canónica: docs/design/design-tokens.css (Identidad 02 / Cuenta) */
+:root, [data-theme="claro"] {
+  --paper: #F6F3EC;
+  --sheet: #FFFDF8;
+  --ink: #1E2230;
+  --muted: #5A5E6A;
+  --accent: #2C4A86;
+  --accent-soft: #E6EBF4;
+  --success: #2F6B4F;
+  --success-soft: #E5EFE7;
+  --ochre: #925612;
+  --ochre-soft: #F5E9D5;
+  --border: #858894;
+  --divider: #D8D3C9;
+  --accent-hover: #243D70;
+  --accent-pressed: #1E335E;
+}
+
+[data-theme="oscuro"] {
+  --paper: #181C25;
+  --sheet: #222732;
+  --ink: #F3EFE7;
+  --muted: #B7BBC7;
+  --accent: #AFC5FF;
+  --accent-soft: #303D59;
+  --success: #91C9A9;
+  --success-soft: #253C32;
+  --ochre: #E7B879;
+  --ochre-soft: #473822;
+  --border: #737C8E;
+  --divider: #3B414D;
+  --accent-hover: #C1D2FF;
+  --accent-pressed: #D3DFFF;
+}
+
+:root {
+  color-scheme: light dark;
+  --font-display: Newsreader, Georgia, serif;
+  --font-ui: Inter, system-ui, sans-serif;
+  --font-brand: "Noto Serif", Georgia, serif;
+  --space-0: 0px;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-64: 64px;
+  --space-80: 80px;
+  --radius-small: 4px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-icon: 7px;
+  --radius-pill: 999px;
+  --type-display-size: 40px; --type-display-line: 48px; --type-display-weight: 500;
+  --type-h1-size: 32px; --type-h1-line: 40px; --type-h1-weight: 500;
+  --type-h2-size: 24px; --type-h2-line: 32px; --type-h2-weight: 500;
+  --type-reactivo-size: 24px; --type-reactivo-line: 34px; --type-reactivo-weight: 400;
+  --type-h3-size: 18px; --type-h3-line: 26px; --type-h3-weight: 600;
+  --type-body-size: 16px; --type-body-line: 24px; --type-body-weight: 400;
+  --type-bodySmall-size: 14px; --type-bodySmall-line: 20px; --type-bodySmall-weight: 400;
+  --type-caption-size: 12px; --type-caption-line: 18px; --type-caption-weight: 500;
+  --type-button-size: 14px; --type-button-line: 20px; --type-button-weight: 600;
+  --rail-width: 64px;
+  --list-width: 320px;
+  --tap-target: 44px;
+  --canvas-max: 760px;
+  --focus-width: 2px;
+  --focus-offset: 3px;
+  --motion-fast: 120ms;
+  --motion-normal: 180ms;
+  --on-action: var(--paper);
+  --brand-ia: var(--accent);
+  --selection: var(--accent-soft);
+}
+
+:root[data-theme="claro"],
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+:root[data-theme="oscuro"],
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}

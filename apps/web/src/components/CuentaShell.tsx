@@ -1,0 +1,208 @@
+import { useEffect, useRef, useState } from 'react';
+import iconoClaro from '../assets/logos/claro/estudIAmx-icono.svg';
+import iconoOscuro from '../assets/logos/oscuro/estudIAmx-icono.svg';
+import { DESTINATIONS, DestinationId } from '../data/destinations';
+import { AspirantePerfil, TemaPreferido } from '../types/auth';
+import { Icon, IconName } from './Icon';
+
+interface CuentaShellProps {
+  profile: AspirantePerfil;
+  theme: TemaPreferido;
+  onToggleTheme: () => void;
+  onSignOut: () => Promise<void>;
+}
+
+const DESTINATION_ICONS: Record<DestinationId, IconName> = {
+  plan: 'plan',
+  practica: 'practice',
+  errores: 'errors',
+  material: 'material',
+};
+
+export function CuentaShell({ profile, theme, onToggleTheme, onSignOut }: CuentaShellProps) {
+  const [activeDestId, setActiveDestId] = useState<DestinationId>('plan');
+  const [selectedItemByDest, setSelectedItemByDest] = useState<Record<DestinationId, string>>({
+    plan: 'plan-resumen',
+    practica: 'practica-diagnostico',
+    errores: 'errores-cola',
+    material: 'material-privado',
+  });
+  const [showMaster, setShowMaster] = useState(false);
+  const [restoreFocusPending, setRestoreFocusPending] = useState(false);
+
+  const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const activeDest =
+    DESTINATIONS.find((dest) => dest.id === activeDestId) ?? DESTINATIONS[0];
+  const selectedItemId = selectedItemByDest[activeDest.id];
+  const selectedItem =
+    activeDest.items.find((item) => item.id === selectedItemId) ?? activeDest.items[0];
+
+  useEffect(() => {
+    if (showMaster && restoreFocusPending) {
+      const target = rowRefs.current[selectedItem.id];
+      if (target) {
+        target.focus();
+      }
+      setRestoreFocusPending(false);
+    }
+  }, [showMaster, restoreFocusPending, selectedItem.id]);
+
+  function handleSelectDestination(destId: DestinationId) {
+    setActiveDestId(destId);
+    setShowMaster(false);
+  }
+
+  function handleSelectItem(itemId: string) {
+    setSelectedItemByDest((prev) => ({
+      ...prev,
+      [activeDest.id]: itemId,
+    }));
+    setShowMaster(false);
+  }
+
+  function handleCompactBack() {
+    setRestoreFocusPending(true);
+    setShowMaster(true);
+  }
+
+  const brandIconSrc = theme === 'oscuro' ? iconoOscuro : iconoClaro;
+  const themeLabel = theme === 'claro' ? 'Cambiar a tema oscuro' : 'Cambiar a tema claro';
+  const displayName = profile.nombre?.trim();
+
+  return (
+    <div className={`shell-app${showMaster ? ' show-master' : ''}`}>
+      <a href="#main-detail" className="skip-link visually-hidden">
+        Ir al contenido principal
+      </a>
+
+      <aside className="rail" aria-label="Navegación principal">
+        <div className="rail-brand">
+          <img src={brandIconSrc} alt="estudIAmx" />
+        </div>
+
+        <nav aria-label="Secciones de estudio">
+          <ul className="rail-nav">
+            {DESTINATIONS.map((dest) => {
+              const isCurrent = dest.id === activeDest.id;
+              return (
+                <li key={dest.id}>
+                  <button
+                    type="button"
+                    className="nav-icon"
+                    aria-label={dest.label}
+                    aria-current={isCurrent ? 'page' : undefined}
+                    onClick={() => handleSelectDestination(dest.id)}
+                  >
+                    <Icon name={DESTINATION_ICONS[dest.id]} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <div className="rail-spacer" />
+
+        <div className="rail-utilities">
+          <button
+            type="button"
+            className="nav-icon"
+            aria-label={themeLabel}
+            onClick={onToggleTheme}
+          >
+            <Icon name={theme === 'claro' ? 'moon' : 'sun'} />
+          </button>
+
+          <button
+            type="button"
+            className="nav-icon"
+            aria-label="Cerrar sesión"
+            onClick={() => void onSignOut()}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+      </aside>
+
+      <section className="master" aria-label={`Lista de ${activeDest.label}`}>
+        <div className="master-header">
+          <h2>{activeDest.heading}</h2>
+          <p className="caption">{activeDest.description}</p>
+        </div>
+
+        <ul className="master-list">
+          {activeDest.items.map((item) => {
+            const isSelected = item.id === selectedItem.id;
+            return (
+              <li key={item.id}>
+                <button
+                  ref={(el) => {
+                    rowRefs.current[item.id] = el;
+                  }}
+                  type="button"
+                  className="listitem"
+                  aria-current={isSelected ? 'true' : undefined}
+                  onClick={() => handleSelectItem(item.id)}
+                >
+                  <span className="listitem-title">{item.title}</span>
+                  <span className="listitem-meta">
+                    <span>{item.subtitle}</span>
+                    <span className={`state-badge ${item.statusKind}`}>
+                      {item.statusLabel}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <main id="main-detail" className="detail" tabIndex={-1}>
+        <div className="detail-inner">
+          <div className="detail-header">
+            <div className="detail-topbar">
+              <button
+                type="button"
+                className="btn compact-back"
+                onClick={handleCompactBack}
+              >
+                <Icon name="back" />
+                <span>Lista</span>
+              </button>
+
+              <div className="aspirante-meta">
+                {displayName && (
+                  <>
+                    <span>{displayName}</span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
+                <span>{profile.email}</span>
+              </div>
+            </div>
+
+            <h1>{selectedItem.title}</h1>
+            <p className="muted">{selectedItem.subtitle}</p>
+          </div>
+
+          <article className="card detail-grid">
+            <div className="detail-topbar">
+              <h3>Panorama</h3>
+              <span className={`state-badge ${selectedItem.statusKind}`}>
+                {selectedItem.statusLabel}
+              </span>
+            </div>
+            <p>{selectedItem.summary}</p>
+            <ul>
+              {selectedItem.details.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </article>
+        </div>
+      </main>
+    </div>
+  );
+}

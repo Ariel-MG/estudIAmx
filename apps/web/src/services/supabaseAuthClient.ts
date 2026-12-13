@@ -8,6 +8,7 @@ function toAuthSession(session: Session | null): AuthSession | null {
   return {
     accessToken: session.access_token,
     email: session.user?.email ?? '',
+    debeDefinirPassword: session.user?.user_metadata?.password_definida !== true,
   };
 }
 
@@ -49,6 +50,25 @@ export function createSupabaseAuthClient(client: SupabaseClient | null = getSupa
       if (error) {
         throw new Error(error.message);
       }
+      const mapped = toAuthSession(data.session);
+      if (!mapped) {
+        throw new Error('No se recibió una sesión válida.');
+      }
+      return mapped;
+    },
+
+    async updatePassword(newPassword: string): Promise<AuthSession> {
+      if (!client) {
+        throw new Error('Falta configurar VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.');
+      }
+      const { error } = await client.auth.updateUser({
+        password: newPassword,
+        data: { password_definida: true },
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      const { data } = await client.auth.refreshSession();
       const mapped = toAuthSession(data.session);
       if (!mapped) {
         throw new Error('No se recibió una sesión válida.');

@@ -75,11 +75,15 @@ export interface AspirantePerfil {
 export interface AuthSession {
   accessToken: string;
   email: string;
+  /** true mientras el usuario entra con una contraseña temporal y aún no define la suya. */
+  debeDefinirPassword?: boolean;
 }
 
 export interface AuthClient {
   getSession(): Promise<AuthSession | null>;
   signInWithPassword(email: string, password: string): Promise<AuthSession>;
+  /** Define la contraseña propia y marca que ya no es temporal. */
+  updatePassword(newPassword: string): Promise<AuthSession>;
   signOut(): Promise<void>;
   onAuthStateChange(callback: (session: AuthSession | null) => void): () => void;
 }

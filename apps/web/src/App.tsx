@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CuentaShell } from './components/CuentaShell';
+import { DefinirPasswordView } from './components/DefinirPasswordView';
 import { EntrevistaInicial } from './components/EntrevistaInicial';
 import { LoginView } from './components/LoginView';
 import { WhitelistRejectedView } from './components/WhitelistRejectedView';
@@ -12,6 +13,7 @@ type AppState =
   | { status: 'loading' }
   | { status: 'unauthenticated'; message: string | null }
   | { status: 'rejected'; session: AuthSession }
+  | { status: 'definir-password'; session: AuthSession }
   | { status: 'authenticated'; session: AuthSession; profile: AspirantePerfil }
   | { status: 'error'; session: AuthSession; message: string };
 
@@ -37,6 +39,10 @@ export function App({ authClient: injectedAuth, apiClient: injectedApi }: AppPro
       setState({ status: 'loading' });
       try {
         const profile = await apiClient.getMe(session.accessToken);
+        if (session.debeDefinirPassword) {
+          setState({ status: 'definir-password', session });
+          return;
+        }
         if (profile.tema_preferido === 'claro' || profile.tema_preferido === 'oscuro') {
           setTheme(profile.tema_preferido);
         }
@@ -92,6 +98,14 @@ export function App({ authClient: injectedAuth, apiClient: injectedApi }: AppPro
     [authClient, verifySession],
   );
 
+  const handleDefinirPassword = useCallback(
+    async (password: string) => {
+      const session = await authClient.updatePassword(password);
+      await verifySession(session);
+    },
+    [authClient, verifySession],
+  );
+
   const handleSignOut = useCallback(async () => {
     await authClient.signOut();
     setState({ status: 'unauthenticated', message: null });
@@ -123,6 +137,18 @@ export function App({ authClient: injectedAuth, apiClient: injectedApi }: AppPro
         onToggleTheme={handleToggleTheme}
         onSignIn={handleSignIn}
         initialMessage={state.message}
+      />
+    );
+  }
+
+  if (state.status === 'definir-password') {
+    return (
+      <DefinirPasswordView
+        theme={theme}
+        email={state.session.email}
+        onToggleTheme={handleToggleTheme}
+        onDefinirPassword={handleDefinirPassword}
+        onSignOut={() => void handleSignOut()}
       />
     );
   }

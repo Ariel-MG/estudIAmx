@@ -21,6 +21,10 @@ function createMockAuthClient(initialSession: AuthSession | null = null): AuthCl
       currentSession = null;
       listeners.forEach((cb) => cb(null));
     }),
+    updatePassword: vi.fn(async () => {
+      currentSession = { ...(currentSession as AuthSession), debeDefinirPassword: false };
+      return currentSession;
+    }),
     onAuthStateChange: vi.fn((cb) => {
       listeners.add(cb);
       return () => {
@@ -1017,6 +1021,60 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(screen.getByRole('button', { name: 'Material personal' })).toBeInTheDocument();
     expect(screen.getByText('Mafer')).toBeInTheDocument();
     expect(apiClient.getMe).toHaveBeenCalledWith('valid-token');
+  });
+
+  it('pide crear contraseña propia en el primer acceso con contraseña temporal', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'temp-token',
+      email: 'mafer@estudiamx.test',
+      debeDefinirPassword: true,
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Crea tu contraseña' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Plan de estudio' })).not.toBeInTheDocument();
+
+    const nueva = screen.getByLabelText('Nueva contraseña');
+    const confirmar = screen.getByLabelText('Confirma la contraseña');
+
+    await user.type(nueva, 'corta');
+    await user.type(confirmar, 'corta');
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
+    expect(await screen.findByText(/al menos 8 caracteres/i)).toBeInTheDocument();
+    expect(authClient.updatePassword).not.toHaveBeenCalled();
+
+    await user.clear(nueva);
+    await user.clear(confirmar);
+    await user.type(nueva, 'mi-clave-segura');
+    await user.type(confirmar, 'otra-clave-distinta');
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
+    expect(await screen.findByText(/no coinciden/i)).toBeInTheDocument();
+    expect(authClient.updatePassword).not.toHaveBeenCalled();
+
+    await user.clear(confirmar);
+    await user.type(confirmar, 'mi-clave-segura');
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
+
+    await waitFor(() => expect(authClient.updatePassword).toHaveBeenCalledWith('mi-clave-segura'));
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Crea tu contraseña' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('no pide contraseña cuando el usuario ya definió la suya', async () => {
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+      debeDefinirPassword: false,
+    });
+    render(<App authClient={authClient} apiClient={createMockApiClient()} />);
+    await waitFor(() => expect(screen.queryByText('Verificando sesión…')).not.toBeInTheDocument());
+    expect(screen.queryByRole('heading', { name: 'Crea tu contraseña' })).not.toBeInTheDocument();
   });
 
   it('bloquea acceso cuando /api/v1/me responde 403 por correo fuera de lista blanca', async () => {

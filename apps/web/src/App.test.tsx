@@ -2448,6 +2448,7 @@ describe('estudIAmx Web Shell & Auth', () => {
     // Pausar y salir de Foco en el Reactivo 2
     await user.click(screen.getByRole('button', { name: 'Pausar y salir de Foco' }));
     await user.click(screen.getByRole('button', { name: 'Pausar y salir' }));
+    expect(await screen.findByRole('heading', { name: 'Sesión en pausa' })).toBeInTheDocument();
     expect(document.querySelector('.shell-app.focus')).toBeNull();
     expect(apiClient.finalizarSimulacro).not.toHaveBeenCalled();
 

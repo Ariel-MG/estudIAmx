@@ -35,6 +35,7 @@ from estudiamx_api.material.servicio import (
     MaterialService,
     crear_servicio_material,
 )
+from estudiamx_api.patrones_ops import ReajusteYaResuelto
 from estudiamx_api.repository import (
     AspiranteRepository,
     InMemoryAspiranteRepository,
@@ -875,9 +876,12 @@ def create_app(
         claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
         repo: Annotated[AspiranteRepository, Depends(get_repository)],
     ) -> ConfirmarRevisionResponse:
-        res = repo.confirmar_revision_estructural(
-            claims.sub, reajuste_id, confirmar=payload.confirmar
-        )
+        try:
+            res = repo.confirmar_revision_estructural(
+                claims.sub, reajuste_id, confirmar=payload.confirmar
+            )
+        except ReajusteYaResuelto as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
         if res is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

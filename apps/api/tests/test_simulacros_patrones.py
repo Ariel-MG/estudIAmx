@@ -23,6 +23,7 @@ from estudiamx_api.patrones import (
     EntradaErrorSnapshot,
     detectar_patrones_desde_entradas,
     evaluar_resolucion_patron,
+    resumir_micro_ajuste,
 )
 from estudiamx_api.planner import (
     DisponibilidadSlot,
@@ -130,6 +131,64 @@ def test_patrones_detection_interventions_and_resolution() -> None:
         practicas_previas=1, precision_practica=0.90, tuvo_atasco=True
     )
     assert cnt_bad == 0 and resolved_bad is False
+
+
+def test_cuatro_errores_en_un_solo_tema_no_crean_ademas_un_patron_transversal() -> None:
+    mat_id, t1 = uuid4(), uuid4()
+    entradas = [EntradaErrorSnapshot(tema_id=t1, materia_id=mat_id, razon="error_lectura")] * 4
+
+    detectados = detectar_patrones_desde_entradas(entradas)
+
+    assert [p.alcance for p in detectados] == ["tema_razon"]
+
+
+def test_patron_transversal_requiere_al_menos_dos_temas() -> None:
+    mat_id, t1, t2 = uuid4(), uuid4(), uuid4()
+    entradas = [
+        EntradaErrorSnapshot(tema_id=t1, materia_id=mat_id, razon="error_lectura"),
+        EntradaErrorSnapshot(tema_id=t1, materia_id=mat_id, razon="error_lectura"),
+        EntradaErrorSnapshot(tema_id=t2, materia_id=mat_id, razon="error_lectura"),
+        EntradaErrorSnapshot(tema_id=t2, materia_id=mat_id, razon="error_lectura"),
+    ]
+
+    detectados = detectar_patrones_desde_entradas(entradas)
+
+    assert [(p.alcance, p.conteo_errores) for p in detectados] == [("materia_razon", 4)]
+
+
+def test_un_patron_resuelto_solo_reaparece_con_errores_posteriores_a_su_resolucion() -> None:
+    mat_id, t1 = uuid4(), uuid4()
+    resuelto_at = datetime(2026, 12, 10, tzinfo=UTC)
+    antes = resuelto_at - timedelta(days=3)
+    despues = resuelto_at + timedelta(days=1)
+    viejas = [
+        EntradaErrorSnapshot(tema_id=t1, materia_id=mat_id, razon="error_lectura", fallo_at=antes)
+    ] * 3
+    resueltos = {("tema_razon", t1, mat_id, "error_lectura"): resuelto_at}
+
+    assert detectar_patrones_desde_entradas(viejas, resueltos=resueltos) == []
+
+    nuevas = [
+        EntradaErrorSnapshot(tema_id=t1, materia_id=mat_id, razon="error_lectura", fallo_at=despues)
+    ] * 3
+    reactivados = detectar_patrones_desde_entradas(viejas + nuevas, resueltos=resueltos)
+    assert [(p.alcance, p.conteo_errores) for p in reactivados] == [("tema_razon", 3)]
+
+
+def test_resumen_del_micro_ajuste_describe_los_cambios_reales_en_2_a_3_lineas() -> None:
+    lineas = resumir_micro_ajuste(
+        antes=["Álgebra", "Álgebra", "Fracciones"],
+        despues=["Álgebra", "Geometría", "Geometría"],
+        temas_con_patron=["Álgebra"],
+    )
+    assert lineas == [
+        "Entran a tu semana: Geometría. Salen: Fracciones.",
+        "Se mantiene prioridad en Temas con Patrón de fallo activo: Álgebra.",
+    ]
+
+    sin_cambios = resumir_micro_ajuste(antes=["Álgebra"], despues=["Álgebra"], temas_con_patron=[])
+    assert 2 <= len(sin_cambios) <= 3
+    assert sin_cambios[0] == "Tu semana se mantiene: no hubo cambios de Temas."
 
 
 def test_planner_prerequisite_lock_and_spaced_rotation() -> None:
@@ -703,3 +762,107 @@ def test_maia_no_ayuda_con_un_reactivo_del_simulacro_en_curso_aunque_el_cliente_
     # En la revisión, ya cerrado el Simulacro, MaIA sí puede atender la duda.
     revision = wave8_client.post("/api/v1/maia/hilos/mensajes", headers=headers, json=consulta)
     assert revision.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# 4. Reajuste en dos velocidades (revisión de código, ticket 13)
+# ---------------------------------------------------------------------------
+def _envejecer_plan(dsn: str, headers: dict[str, str], *, dias: int) -> None:
+    """Simula que el Plan de estudio se creó hace `dias` días."""
+    sub = jwt.decode(headers["Authorization"][7:], options={"verify_signature": False})["sub"]
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE public.planes_estudio SET created_at = now() - make_interval(days => %s) "
+            "WHERE aspirante_id = %s",
+            (dias, sub),
+        )
+        conn.execute(
+            "UPDATE public.reajustes_plan SET created_at = now() - make_interval(days => %s) "
+            "WHERE aspirante_id = %s",
+            (dias, sub),
+        )
+
+
+def test_micro_ajuste_semanal_corre_solo_al_abrir_el_plan_sin_rehacer_el_plan(
+    wave8_client: TestClient, migrated_wave8_db: str
+) -> None:
+    headers = _aspirante_con_entrevista(wave8_client, migrated_wave8_db)
+    plan_antes = wave8_client.get("/api/v1/plan", headers=headers).json()
+    assert wave8_client.get("/api/v1/patrones", headers=headers).json()["ultimo_micro_ajuste"] is None
+
+    _envejecer_plan(migrated_wave8_db, headers, dias=8)
+    plan = wave8_client.get("/api/v1/plan", headers=headers).json()
+
+    reajustes = wave8_client.get("/api/v1/patrones", headers=headers).json()
+    micro = reajustes["ultimo_micro_ajuste"]
+    assert micro is not None and micro["estado"] == "aplicado"
+    lineas = micro["resumen_lineas"].splitlines()
+    assert 2 <= len(lineas) <= 3
+    assert plan["calendario"]["resumen_ajuste"] == micro["resumen_lineas"]
+    # Micro = solo la semana: el Plan (fases, reparto) sigue siendo el mismo.
+    assert plan["plan"]["id"] == plan_antes["plan"]["id"]
+    assert plan["plan"]["fases"] == plan_antes["plan"]["fases"]
+
+    # No se repite en la misma semana.
+    wave8_client.get("/api/v1/plan", headers=headers)
+    otra = wave8_client.get("/api/v1/patrones", headers=headers).json()["ultimo_micro_ajuste"]
+    assert otra["id"] == micro["id"]
+
+
+def test_revision_estructural_se_propone_sola_cada_4_semanas_y_espera_confirmacion(
+    wave8_client: TestClient, migrated_wave8_db: str
+) -> None:
+    headers = _aspirante_con_entrevista(wave8_client, migrated_wave8_db)
+    plan_antes = wave8_client.get("/api/v1/plan", headers=headers).json()
+    _envejecer_plan(migrated_wave8_db, headers, dias=29)
+
+    plan = wave8_client.get("/api/v1/plan", headers=headers).json()
+    pendiente = wave8_client.get("/api/v1/patrones", headers=headers).json()[
+        "revision_estructural_pendiente"
+    ]
+    assert pendiente is not None and pendiente["estado"] == "pendiente_confirmacion"
+    assert plan["plan"]["id"] == plan_antes["plan"]["id"]  # nada estructural sin confirmar
+
+    url = f"/api/v1/plan/revision-estructural/{pendiente['id']}/confirmar"
+    assert wave8_client.post(url, headers=headers, json={"confirmar": True}).status_code == 200
+    # Una propuesta ya resuelta no se puede volver a confirmar ni descartar.
+    assert wave8_client.post(url, headers=headers, json={"confirmar": True}).status_code == 409
+    assert wave8_client.post(url, headers=headers, json={"confirmar": False}).status_code == 409
+
+
+def test_patron_resuelto_no_resucita_con_los_mismos_errores_de_la_ventana(
+    wave8_client: TestClient, migrated_wave8_db: str
+) -> None:
+    headers = _aspirante_con_entrevista(wave8_client, migrated_wave8_db)
+    sub = jwt.decode(headers["Authorization"][7:], options={"verify_signature": False})["sub"]
+    wave8_client.get("/api/v1/me", headers=headers)
+    with psycopg.connect(migrated_wave8_db, autocommit=True) as conn:
+        rids = [
+            r[0]
+            for r in conn.execute(
+                "SELECT id FROM public.reactivos WHERE tema_id = %s AND estado = 'publicado' LIMIT 3",
+                (TEMA_ALGEBRA,),
+            ).fetchall()
+        ]
+        for rid in rids:
+            conn.execute(
+                """
+                INSERT INTO public.entradas_error (
+                    aspirante_id, reactivo_id, tema_id, materia_id, origen, estado, razon,
+                    ultimo_fallo_at
+                )
+                VALUES (%s, %s, %s, %s, 'practica', 'pendiente', 'error_lectura', now())
+                """,
+                (sub, rid, TEMA_ALGEBRA, MATERIA_MATEMATICAS),
+            )
+    activos = wave8_client.get("/api/v1/patrones", headers=headers).json()["patrones_activos"]
+    patron = next(p for p in activos if p["tema_id"] == TEMA_ALGEBRA)
+    with psycopg.connect(migrated_wave8_db, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE public.patrones_fallo SET estado = 'resuelto', resuelto_at = now() WHERE id = %s",
+            (patron["id"],),
+        )
+
+    despues = wave8_client.get("/api/v1/patrones", headers=headers).json()
+    assert [p for p in despues["patrones_activos"] if p["tema_id"] == TEMA_ALGEBRA] == []
+    assert any(p["id"] == patron["id"] for p in despues["patrones_resueltos"])

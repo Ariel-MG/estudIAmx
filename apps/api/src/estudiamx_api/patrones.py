@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
@@ -35,6 +37,11 @@ class EntradaErrorSnapshot:
     tema_id: UUID
     materia_id: UUID
     razon: str
+    fallo_at: datetime | None = None
+
+
+# (alcance, tema_id | None, materia_id, razon) -> resuelto_at del último patrón resuelto
+ClavePatron = tuple[str, UUID | None, UUID, str]
 
 
 @dataclass(frozen=True)
@@ -57,21 +64,33 @@ def intervencion_para_razon(razon: str) -> tuple[str, str]:
 
 def detectar_patrones_desde_entradas(
     entradas: list[EntradaErrorSnapshot],
+    *,
+    resueltos: Mapping[ClavePatron, datetime] | None = None,
 ) -> list[PatronDetectado]:
     """Detección determinística en ventana de 14–21 días:
     - >=3 entradas con mismo (tema_id, razon) -> alcance 'tema_razon'
-    - >=4 entradas con misma (materia_id, razon) -> alcance 'materia_razon'
+    - >=4 entradas con misma (materia_id, razon) repartidas en >=2 Temas -> 'materia_razon'
+      (4 errores de un solo Tema ya los cubre su patrón de Tema: no se duplica intervención)
+
+    `resueltos`: si un patrón con esa clave ya se resolvió, solo cuentan para reactivarlo las
+    entradas falladas DESPUÉS de su resolución.
     """
+    resueltos = resueltos or {}
     por_tema: dict[tuple[UUID, UUID, str], int] = {}
-    por_materia: dict[tuple[UUID, str], int] = {}
+    por_materia: dict[tuple[UUID, str], list[UUID]] = {}
+
+    def cuenta(clave: ClavePatron, e: EntradaErrorSnapshot) -> bool:
+        resuelto_at = resueltos.get(clave)
+        return resuelto_at is None or (e.fallo_at is not None and e.fallo_at > resuelto_at)
 
     for e in entradas:
         if not e.razon:
             continue
-        k_tema = (e.tema_id, e.materia_id, e.razon)
-        por_tema[k_tema] = por_tema.get(k_tema, 0) + 1
-        k_mat = (e.materia_id, e.razon)
-        por_materia[k_mat] = por_materia.get(k_mat, 0) + 1
+        if cuenta(("tema_razon", e.tema_id, e.materia_id, e.razon), e):
+            k_tema = (e.tema_id, e.materia_id, e.razon)
+            por_tema[k_tema] = por_tema.get(k_tema, 0) + 1
+        if cuenta(("materia_razon", None, e.materia_id, e.razon), e):
+            por_materia.setdefault((e.materia_id, e.razon), []).append(e.tema_id)
 
     detectados: list[PatronDetectado] = []
     for (tema_id, materia_id, razon), conteo in sorted(
@@ -91,10 +110,10 @@ def detectar_patrones_desde_entradas(
                 )
             )
 
-    for (materia_id, razon), conteo in sorted(
-        por_materia.items(), key=lambda x: (-x[1], str(x[0][0]))
+    for (materia_id, razon), temas in sorted(
+        por_materia.items(), key=lambda x: (-len(x[1]), str(x[0][0]))
     ):
-        if conteo >= 4:
+        if len(temas) >= 4 and len(set(temas)) >= 2:
             tipo, texto = intervencion_para_razon(razon)
             detectados.append(
                 PatronDetectado(
@@ -102,13 +121,46 @@ def detectar_patrones_desde_entradas(
                     materia_id=materia_id,
                     razon=razon,
                     alcance="materia_razon",
-                    conteo_errores=conteo,
+                    conteo_errores=len(temas),
                     intervencion_tipo=tipo,
                     intervencion_texto=texto,
                 )
             )
 
     return detectados
+
+
+def _lista(nombres: Sequence[str], maximo: int = 3) -> str:
+    unicos = list(dict.fromkeys(nombres))
+    texto = ", ".join(unicos[:maximo])
+    return texto + (f" y {len(unicos) - maximo} más" if len(unicos) > maximo else "")
+
+
+def resumir_micro_ajuste(
+    *, antes: Sequence[str], despues: Sequence[str], temas_con_patron: Sequence[str]
+) -> list[str]:
+    """Resumen de 2–3 líneas con los cambios REALES del micro-ajuste semanal."""
+    entran = [t for t in despues if t not in set(antes)]
+    salen = [t for t in antes if t not in set(despues)]
+    lineas: list[str] = []
+    if entran or salen:
+        partes = []
+        if entran:
+            partes.append(f"Entran a tu semana: {_lista(entran)}.")
+        if salen:
+            partes.append(f"Salen: {_lista(salen)}.")
+        lineas.append(" ".join(partes))
+    else:
+        lineas.append("Tu semana se mantiene: no hubo cambios de Temas.")
+    if temas_con_patron:
+        lineas.append(
+            f"Se mantiene prioridad en Temas con Patrón de fallo activo: {_lista(temas_con_patron)}."
+        )
+    if len(lineas) < 2:
+        lineas.append(
+            f"{len(despues)} bloques planeados según tu Dominio, prerrequisitos y rotación espaciada."
+        )
+    return lineas[:3]
 
 
 def evaluar_resolucion_patron(

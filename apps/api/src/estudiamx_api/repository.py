@@ -15,6 +15,7 @@ from estudiamx_api.planner import (
     DisponibilidadSlot,
     MateriaPlanInput,
     ObjetivoPlanInput,
+    PlanGenerado,
     TemaPlanInput,
     generar_plan_y_calendario,
 )
@@ -1197,6 +1198,61 @@ class PostgresAspiranteRepository(
         arranque_ligero: bool = False,
         estado_plan: str = "preliminar",
     ) -> PlanConCalendarioResponse | None:
+        plan_gen = self._calcular_plan_in_tx(
+            cur, aspirante_id, hoy=hoy, arranque_ligero=arranque_ligero
+        )
+        if plan_gen is None:
+            return None
+
+        # Archivar planes previos no archivados del aspirante
+        cur.execute(
+            """
+            UPDATE public.planes_estudio
+            SET estado = 'archivado', updated_at = now()
+            WHERE aspirante_id = %s AND estado <> 'archivado'
+            """,
+            (aspirante_id,),
+        )
+
+        cur.execute(
+            """
+            INSERT INTO public.planes_estudio (
+                aspirante_id,
+                estado,
+                fecha_inicio,
+                fecha_primer_examen,
+                horizonte_tipo,
+                fases,
+                reparto_objetivos
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                aspirante_id,
+                estado_plan,
+                plan_gen.fecha_inicio,
+                plan_gen.fecha_primer_examen,
+                plan_gen.horizonte_tipo,
+                Jsonb([f.to_dict() for f in plan_gen.fases]),
+                Jsonb(plan_gen.reparto_objetivos.to_dict()),
+            ),
+        )
+        plan_id = cur.fetchone()[0]
+        self._reescribir_semana_in_tx(
+            cur, aspirante_id, plan_id, plan_gen, resumen=plan_gen.resumen_ajuste
+        )
+        return self._load_plan_y_calendario(cur, aspirante_id)
+
+    def _calcular_plan_in_tx(
+        self,
+        cur: psycopg.Cursor,
+        aspirante_id: UUID,
+        *,
+        hoy: date,
+        arranque_ligero: bool = False,
+    ) -> PlanGenerado | None:
+        """Corre el motor determinístico con el estado actual del Aspirante (sin guardar)."""
         cur.execute(
             """
             SELECT completada, cuota_practica_semanal_min
@@ -1379,42 +1435,18 @@ class PostgresAspiranteRepository(
             arranque_ligero=arranque_ligero,
         )
 
-        # Archivar planes previos no archivados del aspirante
-        cur.execute(
-            """
-            UPDATE public.planes_estudio
-            SET estado = 'archivado', updated_at = now()
-            WHERE aspirante_id = %s AND estado <> 'archivado'
-            """,
-            (aspirante_id,),
-        )
+        return plan_gen
 
-        cur.execute(
-            """
-            INSERT INTO public.planes_estudio (
-                aspirante_id,
-                estado,
-                fecha_inicio,
-                fecha_primer_examen,
-                horizonte_tipo,
-                fases,
-                reparto_objetivos
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-            RETURNING id
-            """,
-            (
-                aspirante_id,
-                estado_plan,
-                plan_gen.fecha_inicio,
-                plan_gen.fecha_primer_examen,
-                plan_gen.horizonte_tipo,
-                Jsonb([f.to_dict() for f in plan_gen.fases]),
-                Jsonb(plan_gen.reparto_objetivos.to_dict()),
-            ),
-        )
-        plan_id = cur.fetchone()[0]
-
+    def _reescribir_semana_in_tx(
+        self,
+        cur: psycopg.Cursor,
+        aspirante_id: UUID,
+        plan_id: UUID,
+        plan_gen: PlanGenerado,
+        *,
+        resumen: str | None,
+    ) -> None:
+        """Reemplaza solo los bloques aún planeados de la semana (preserva completados)."""
         cur.execute(
             """
             INSERT INTO public.calendarios_semanales (
@@ -1427,7 +1459,7 @@ class PostgresAspiranteRepository(
                 updated_at = now()
             RETURNING id
             """,
-            (plan_id, aspirante_id, plan_gen.semana_inicio, plan_gen.resumen_ajuste),
+            (plan_id, aspirante_id, plan_gen.semana_inicio, resumen),
         )
         calendario_id = cur.fetchone()[0]
 
@@ -1478,8 +1510,6 @@ class PostgresAspiranteRepository(
                     bloque.subtitulo,
                 ),
             )
-
-        return self._load_plan_y_calendario(cur, aspirante_id)
 
     def _load_plan_y_calendario(
         self, cur: psycopg.Cursor, aspirante_id: UUID
@@ -1565,6 +1595,7 @@ class PostgresAspiranteRepository(
         )
 
     def get_plan_y_calendario(self, aspirante_id: UUID) -> PlanConCalendarioResponse | None:
+        self.aplicar_reajustes_automaticos(aspirante_id)
         with self._pool.connection() as conn, conn.cursor() as cur:
             return self._load_plan_y_calendario(cur, aspirante_id)
 

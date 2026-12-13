@@ -13,6 +13,9 @@ export default {
     name: 'estudiamx-web',
     compatibilityDate: '2026-12-08',
     entrypoint: './worker/index.ts',
+    workersDev: true,
+    // Las Preview URLs serían públicas; el piloto no las usa.
+    previewUrls: false,
     observability: {
       enabled: true,
     },

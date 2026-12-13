@@ -160,4 +160,20 @@ describe('MaiaHilo', () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('closes with Escape and restores focus to the trigger button', async () => {
+    const { fn } = fakeStream(RESPUESTA_OK('Resta 3.', 2));
+    const user = userEvent.setup();
+    render(<MaiaHilo contexto={CONTEXTO} accessToken="tok" stream={fn} />);
+
+    const trigger = screen.getByRole('button', { name: /preguntar a maia sobre este paso/i });
+    await user.click(trigger);
+    expect(screen.getByLabelText(/tu duda/i)).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByLabelText(/tu duda/i)).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /preguntar a maia sobre este paso/i })).toHaveFocus(),
+    );
+  });
 });

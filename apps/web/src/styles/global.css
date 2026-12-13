@@ -1701,6 +1701,59 @@ svg {
   padding: var(--space-32);
 }
 
+/* Guarda de confirmación y tarjeta Sesión en pausa (Contrato de Modo Foco) */
+dialog.focus-guard {
+  margin: auto;
+  width: min(460px, calc(100vw - var(--space-32)));
+  padding: var(--space-24);
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+dialog.focus-guard[open] {
+  display: grid;
+  gap: var(--space-16);
+}
+
+dialog.focus-guard:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.focus-guard::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+.focus-guard__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--type-h2-size);
+  line-height: var(--type-h2-line);
+  font-weight: var(--type-h2-weight);
+  color: var(--ink);
+}
+
+.focus-guard__desc {
+  margin: 0;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  color: var(--muted);
+}
+
+.focus-guard__warning {
+  margin: 0;
+}
+
+.focus-guard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
+
 /* Simulacro y Patrones (DESIGN.md §5 y §6) */
 .ico-sm {
   width: 16px;

@@ -14,4 +14,12 @@ Single-context layout (`GLOSSARY.md` + `docs/adr/` at the repo root). See `docs/
 
 ### Design System
 
-`DESIGN.md` at the repo root is the visual and UX source of truth (identity **Cuenta** + **MaIA**). Visual reference, tokens, and SVG assets live under `docs/design/` (see `docs/design/preview.html`). Do not deviate from `DESIGN.md` to fit framework defaults.
+`DESIGN.md` at the repo root is the visual and UX source of truth (identity **Cuenta** + **MaIA**). Visual reference, tokens, and SVG assets live under `docs/design/` (see `docs/design/preview.html`). Follow `DESIGN.md` over framework defaults.
+
+### Pilot deployment, migrations & checks
+
+Read `docs/deploy/piloto-cloudflare-silver-moose.md` before deploying the web Worker, touching `silver-moose` (uses `fish` shell and SHA-256 Git objects), or running SQL migrations.
+
+- Deploy web via `scripts/deploy-web.sh` (pins Node 24 from `~/.local/opt/node24` and `API_ORIGIN`).
+- Migrations are additive-only via `scripts/migrate.sh`; verify locally with `scripts/check.sh`.
+- Check `.env` key parity without printing values via `scripts/check-env.sh`.

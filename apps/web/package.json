@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "deploy": "cf deploy"
+    "deploy": "../../scripts/deploy-web.sh"
   },
   "dependencies": {
     "@fontsource/inter": "^5.2.5",

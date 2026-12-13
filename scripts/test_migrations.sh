@@ -147,4 +147,59 @@ if bash "$MIGRATE_SH" --dir "$TMP_DIR/migrations" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "OK: todas las pruebas de migraciones aditivas e idempotencia pasaron."
+echo "8) Aplicando todas las migraciones reales de supabase/migrations/ y validando RLS y search_path..."
+FULL_DB="estudiamx_full_test"
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -q -c "CREATE DATABASE $FULL_DB;"
+FULL_DATABASE_URL="postgresql://${PG_USER}:${PG_PASS}@127.0.0.1:${PG_PORT}/${FULL_DB}"
+
+psql "$FULL_DATABASE_URL" -X -v ON_ERROR_STOP=1 -q <<'SQL'
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid; $$;
+CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{}'::jsonb; $$;
+SQL
+
+DATABASE_URL="$FULL_DATABASE_URL" bash "$MIGRATE_SH" --dir "$ROOT_DIR/supabase/migrations"
+
+tables_without_rls="$(
+  psql "$FULL_DATABASE_URL" -X -t -A -v ON_ERROR_STOP=1 -c "
+    SELECT c.relname
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relkind = 'r'
+      AND NOT c.relrowsecurity
+    ORDER BY c.relname;
+  "
+)"
+if [[ -n "$tables_without_rls" ]]; then
+  echo "Error: tablas en public sin RLS habilitado:" >&2
+  echo "$tables_without_rls" >&2
+  exit 1
+fi
+
+funcs_without_search_path="$(
+  psql "$FULL_DATABASE_URL" -X -t -A -v ON_ERROR_STOP=1 -c "
+    SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.prokind = 'f'
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_depend d
+        WHERE d.objid = p.oid AND d.deptype = 'e'
+      )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) cfg
+        WHERE cfg LIKE 'search_path=%'
+      )
+    ORDER BY 1;
+  "
+)"
+if [[ -n "$funcs_without_search_path" ]]; then
+  echo "Error: funciones en public sin SET search_path:" >&2
+  echo "$funcs_without_search_path" >&2
+  exit 1
+fi
+
+echo "OK: todas las pruebas de migraciones aditivas, idempotencia, RLS y search_path pasaron."

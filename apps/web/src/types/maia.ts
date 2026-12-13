@@ -4,7 +4,8 @@ export type TipoContextoMaia =
   | 'punto_control'
   | 'reactivo'
   | 'tema'
-  | 'ayuda_pantalla';
+  | 'ayuda_pantalla'
+  | 'material_personal';
 
 export interface ContextoMaia {
   tipo: TipoContextoMaia;

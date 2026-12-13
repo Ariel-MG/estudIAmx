@@ -1,4 +1,5 @@
 import { EventoMaia, SolicitudHiloMaia } from '../types/maia';
+import { SolicitudHiloMaterial } from '../types/material';
 import { getApiBaseUrl } from './apiClient';
 
 export const MAIA_NO_DISPONIBLE =
@@ -53,12 +54,36 @@ async function readDetail(response: Response): Promise<string | null> {
  * Nunca lanza: cualquier falla se traduce en `no_disponible`/`interrumpido` para que
  * la vista que lo aloja siga funcionando.
  */
-export async function* streamMaiaHilo(
+export function streamMaiaHilo(
   accessToken: string,
   solicitud: SolicitudHiloMaia,
   { baseUrl = getApiBaseUrl(), fetchFn = fetch, signal }: StreamOptions = {},
 ): AsyncGenerator<EventoMaia> {
   const url = `${baseUrl.replace(/\/+$/, '')}/api/v1/maia/hilos/mensajes`;
+  return streamSse(url, accessToken, solicitud, fetchFn, signal);
+}
+
+/**
+ * Mini-hilo sobre un Material personal: el backend arma el contexto con los fragmentos del
+ * PDF del propio Aspirante, así que solo se envían turnos y pregunta.
+ */
+export function streamMaiaMaterial(
+  accessToken: string,
+  materialId: string,
+  solicitud: SolicitudHiloMaterial,
+  { baseUrl = getApiBaseUrl(), fetchFn = fetch, signal }: StreamOptions = {},
+): AsyncGenerator<EventoMaia> {
+  const url = `${baseUrl.replace(/\/+$/, '')}/api/v1/material-personal/${encodeURIComponent(materialId)}/maia`;
+  return streamSse(url, accessToken, solicitud, fetchFn, signal);
+}
+
+async function* streamSse(
+  url: string,
+  accessToken: string,
+  solicitud: unknown,
+  fetchFn: typeof fetch,
+  signal?: AbortSignal,
+): AsyncGenerator<EventoMaia> {
   let response: Response;
   try {
     response = await fetchFn(url, {
@@ -77,7 +102,7 @@ export async function* streamMaiaHilo(
     return;
   }
 
-  if (response.status === 403 || response.status === 409 || response.status === 422) {
+  if ([403, 404, 409, 422].includes(response.status)) {
     const detail = await readDetail(response);
     yield {
       tipo: 'rechazado',

@@ -321,4 +321,50 @@ describe('createApiClient', () => {
       }),
     );
   });
+
+  it('lists, uploads (raw PDF body) and deletes Material personal with Bearer token', async () => {
+    const lista = { materiales: [], max_materiales: 20, max_mb: 20 };
+    const creado = { id: 'm1', nombre_archivo: 'guía 1.pdf', estado: 'procesando' };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(lista), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(creado), { status: 202 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const client = createApiClient('http://api.test', fetchMock);
+    const archivo = new File(['%PDF-1.4'], 'guía 1.pdf', { type: 'application/pdf' });
+
+    await expect(client.listarMaterial!('tok')).resolves.toEqual(lista);
+    await expect(client.subirMaterial!('tok', archivo)).resolves.toEqual(creado);
+    await expect(client.eliminarMaterial!('tok', 'm1')).resolves.toBeUndefined();
+
+    expect(fetchMock.mock.calls[0][0]).toBe('http://api.test/api/v1/material-personal');
+    const [urlSubida, initSubida] = fetchMock.mock.calls[1];
+    expect(urlSubida).toBe('http://api.test/api/v1/material-personal?nombre=gu%C3%ADa%201.pdf');
+    expect(initSubida.method).toBe('POST');
+    expect(initSubida.body).toBe(archivo);
+    expect(initSubida.headers).toMatchObject({
+      Authorization: 'Bearer tok',
+      'Content-Type': 'application/pdf',
+    });
+    expect(fetchMock.mock.calls[2]).toEqual([
+      'http://api.test/api/v1/material-personal/m1',
+      expect.objectContaining({ method: 'DELETE' }),
+    ]);
+  });
+
+  it('surfaces the API detail when an upload is rejected', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ detail: 'El PDF supera el límite de 20 MB.' }), {
+          status: 413,
+        }),
+      );
+    const client = createApiClient('http://api.test', fetchMock);
+    const archivo = new File(['%PDF'], 'g.pdf', { type: 'application/pdf' });
+    await expect(client.subirMaterial!('tok', archivo)).rejects.toMatchObject({
+      status: 413,
+      detail: 'El PDF supera el límite de 20 MB.',
+    });
+  });
 });

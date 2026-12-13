@@ -131,8 +131,8 @@ export const DESTINATIONS: DestinationConfig[] = [
       {
         id: 'material-privado',
         title: 'Biblioteca privada en PDF',
-        subtitle: 'Aislamiento por Aspirante',
-        statusLabel: 'Planeado',
+        subtitle: 'Solo tú puedes verlos',
+        statusLabel: 'Privado',
         statusKind: 'planned',
         summary:
           'Sube guías adquiridas o apuntes propios en PDF para consultar dudas puntuales con MaIA con citas por página.',

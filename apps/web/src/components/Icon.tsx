@@ -10,7 +10,8 @@ export type IconName =
   | 'back'
   | 'close'
   | 'pattern'
-  | 'check';
+  | 'check'
+  | 'file';
 
 interface IconProps {
   name: IconName;
@@ -52,6 +53,7 @@ const ICON_PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   check: <path d="m5 12 4.5 4.5L19 7" />,
+  file: <path d="M5 3h9l5 5v13H5Zm9 0v6h5M8 13h8m-8 4h6" />,
 };
 
 export function Icon({ name, className = 'ico' }: IconProps) {

@@ -60,7 +60,8 @@ import {
   SimulacroHistorialItem,
 } from '../types/simulacro';
 
-import { streamMaiaHilo } from './maiaClient';
+import { MaterialPersonal, MaterialPersonalLista } from '../types/material';
+import { streamMaiaHilo, streamMaiaMaterial } from './maiaClient';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 
@@ -116,7 +117,57 @@ export function createApiClient(
     return (await response.json()) as T;
   }
 
+  async function rawRequest(
+    method: 'POST' | 'DELETE',
+    path: string,
+    accessToken: string,
+    init: { body?: BodyInit; contentType?: string } = {},
+  ): Promise<Response> {
+    const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
+    if (init.contentType) headers['Content-Type'] = init.contentType;
+    const response = await fetchFn(`${normalizedBase}${path}`, {
+      method,
+      headers,
+      body: init.body,
+    });
+    if (!response.ok) {
+      throw new ApiError(response.status, await parseErrorDetail(response));
+    }
+    return response;
+  }
+
   return {
+    listarMaterial(accessToken) {
+      return authorizedRequest<MaterialPersonalLista>('GET', '/api/v1/material-personal', accessToken);
+    },
+
+    async subirMaterial(accessToken, archivo) {
+      // Cuerpo binario directo (application/pdf): sin multipart ni copia en memoria extra.
+      const response = await rawRequest(
+        'POST',
+        `/api/v1/material-personal?nombre=${encodeURIComponent(archivo.name)}`,
+        accessToken,
+        { body: archivo, contentType: 'application/pdf' },
+      );
+      return (await response.json()) as MaterialPersonal;
+    },
+
+    async eliminarMaterial(accessToken, materialId) {
+      await rawRequest(
+        'DELETE',
+        `/api/v1/material-personal/${encodeURIComponent(materialId)}`,
+        accessToken,
+      );
+    },
+
+    streamMaiaMaterial(accessToken, materialId, solicitud, options) {
+      return streamMaiaMaterial(accessToken, materialId, solicitud, {
+        baseUrl: normalizedBase,
+        fetchFn,
+        signal: options?.signal,
+      });
+    },
+
     streamMaiaHilo(accessToken, solicitud, options) {
       return streamMaiaHilo(accessToken, solicitud, {
         baseUrl: normalizedBase,

@@ -1341,3 +1341,232 @@ svg {
 .detail-header > .maia-hilo {
   margin-top: var(--space-12);
 }
+
+/* ------------------------------------------------------------------
+ * Material personal (DESIGN.md §6.1.4): PDFs privados del Aspirante.
+ * Filas sobre Hoja con divisores, no tarjetas anidadas; estado siempre con
+ * texto; borrado con confirmación en línea en ocre (nunca rojo).
+ * ------------------------------------------------------------------ */
+.material {
+  display: grid;
+  gap: var(--space-24);
+  max-width: 760px;
+}
+
+.material-subida {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-16);
+  padding: var(--space-20);
+  background: var(--sheet);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+  transition: background-color var(--motion-fast) ease-out, border-color var(--motion-fast) ease-out;
+}
+
+.material-subida.is-arrastrando {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  border-style: solid;
+}
+
+.material-subida__icono {
+  display: grid;
+  place-items: center;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.material-subida__texto {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.material-subida__texto p {
+  margin: 0;
+  max-width: 62ch;
+}
+
+/* El input nativo queda oculto pero enfocable; el foco se dibuja en su etiqueta-botón. */
+.material-subida__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.material-subida__boton {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.material-subida__input:focus-visible + .material-subida__boton {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.material-subida__boton.is-disabled {
+  cursor: default;
+  color: var(--muted);
+  background: var(--paper);
+  border-color: var(--divider);
+}
+
+.material-avisos {
+  display: grid;
+  gap: var(--space-8);
+  justify-items: start;
+}
+
+.material-avisos p {
+  margin: 0;
+}
+
+.material-vacio {
+  padding: var(--space-24) 0;
+}
+
+.material-vacio h3 {
+  margin: 0 0 var(--space-8);
+}
+
+.material-vacio p {
+  margin: 0;
+  max-width: 62ch;
+}
+
+.material-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--sheet);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+}
+
+.material-fila {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-20);
+  min-width: 0;
+}
+
+.material-fila + .material-fila {
+  border-top: 1px solid var(--divider);
+}
+
+.material-fila__cabecera {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-12);
+}
+
+.material-fila__icono {
+  color: var(--muted);
+  padding-top: 2px;
+}
+
+.material-fila__datos {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.material-fila__nombre {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.material-fila__datos .caption {
+  margin: 0;
+}
+
+.material-fila__nota {
+  margin: 0;
+  font-size: var(--type-bodySmall-size);
+  line-height: var(--type-bodySmall-line);
+}
+
+.material-fila__nota--error {
+  color: var(--ochre);
+}
+
+.material-fila__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.material-fila__acciones .maia-hilo {
+  flex: 1 1 100%;
+  order: 2;
+}
+
+.material-fila__borrar {
+  margin-inline-start: auto;
+}
+
+.material-confirmar {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  background: var(--ochre-soft);
+  border: 1px solid var(--ochre);
+  border-radius: var(--radius-control);
+}
+
+.material-confirmar p {
+  margin: 0;
+  font-size: var(--type-bodySmall-size);
+  line-height: var(--type-bodySmall-line);
+}
+
+.material-confirmar__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.material-confirmar__borrar:not(:disabled) {
+  border-color: var(--ochre);
+  color: var(--ochre);
+}
+
+.material-confirmar__borrar:hover:not(:disabled) {
+  background: var(--sheet);
+  border-color: var(--ochre);
+}
+
+@media (max-width: 680px) {
+  .material-subida {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .material-subida__icono {
+    display: none;
+  }
+
+  .material-subida__boton {
+    justify-self: start;
+  }
+}
+
+@media (forced-colors: active) {
+  .material-subida.is-arrastrando {
+    border: 2px solid Highlight;
+  }
+}

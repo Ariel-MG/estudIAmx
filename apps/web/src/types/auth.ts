@@ -1,4 +1,5 @@
 import type { MaiaStreamFn } from './maia';
+import type { MaiaMaterialStreamFn, MaterialPersonal, MaterialPersonalLista } from './material';
 import {
   AreaCatalogo,
   CarreraCatalogo,
@@ -98,6 +99,11 @@ export class ApiError extends Error {
 export interface ApiClient {
   /** Mini-hilos de MaIA (SSE). Opcional: si falta, MaIA simplemente no aparece. */
   streamMaiaHilo?: MaiaStreamFn;
+  /** Material personal privado (PDF). Opcional: sin estas funciones la sección lo indica. */
+  listarMaterial?(accessToken: string): Promise<MaterialPersonalLista>;
+  subirMaterial?(accessToken: string, archivo: File): Promise<MaterialPersonal>;
+  eliminarMaterial?(accessToken: string, materialId: string): Promise<void>;
+  streamMaiaMaterial?: MaiaMaterialStreamFn;
   getMe(accessToken: string): Promise<AspirantePerfil>;
   updateTheme(accessToken: string, tema: TemaPreferido): Promise<AspirantePerfil>;
   getInstituciones(accessToken: string): Promise<InstitucionCatalogo[]>;

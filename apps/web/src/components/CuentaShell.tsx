@@ -11,6 +11,7 @@ import { Icon, IconName } from './Icon';
 import { PlanEstudioView } from './PlanEstudioView';
 import { PracticaFocusView } from './PracticaFocusView';
 import { MaiaHilo } from './MaiaHilo';
+import { MaterialPersonalView } from './MaterialPersonalView';
 import { SimulacroView } from './SimulacroView';
 
 interface CuentaShellProps {
@@ -296,6 +297,8 @@ export function CuentaShell({
                 setShowMaster(false);
               }}
             />
+          ) : selectedItem.id === 'material-privado' ? (
+            <MaterialPersonalView accessToken={accessToken} apiClient={apiClient} />
           ) : (
             <article className="card detail-grid">
               <div className="detail-topbar">

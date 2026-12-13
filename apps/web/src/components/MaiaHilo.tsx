@@ -25,6 +25,7 @@ interface CopiaContexto {
   disparador: string;
   titulo: string;
   sugerencia?: string;
+  campo?: string;
 }
 
 const COPIA: Record<TipoContextoMaia, CopiaContexto> = {
@@ -46,6 +47,11 @@ const COPIA: Record<TipoContextoMaia, CopiaContexto> = {
     sugerencia: '¿Qué entendiste de lo que escribí?',
   },
   ayuda_pantalla: { disparador: '¿Cómo uso esta pantalla?', titulo: 'Ayuda de esta pantalla' },
+  material_personal: {
+    disparador: 'Consultar este PDF con MaIA',
+    titulo: 'Consulta sobre tu PDF',
+    campo: 'Tu duda sobre este PDF',
+  },
 };
 
 const LIMITE_POR_DEFECTO: Record<TipoContextoMaia, number> = {
@@ -55,6 +61,7 @@ const LIMITE_POR_DEFECTO: Record<TipoContextoMaia, number> = {
   punto_control: 3,
   entrevista_cierre: 3,
   ayuda_pantalla: 3,
+  material_personal: 5,
 };
 
 type Aviso =
@@ -297,7 +304,7 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta }: MaiaHiloPr
       ) : (
         <form className="maia-hilo__form" onSubmit={onSubmit}>
           <label htmlFor={campoId} className="maia-hilo__label">
-            Tu duda sobre esta vista
+            {copia.campo ?? 'Tu duda sobre esta vista'}
           </label>
           {copia.sugerencia && entradas.length === 0 && !transmitiendo && (
             <button

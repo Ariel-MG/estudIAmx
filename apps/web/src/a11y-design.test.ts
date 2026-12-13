@@ -121,6 +121,13 @@ describe('consistencia con DESIGN.md', () => {
     expect(globalCss).not.toMatch(/min-height:\s*600px/);
   });
 
+  it('los steppers táctiles mantienen objetivo mínimo de 44 × 44 px (--tap-target)', () => {
+    expect(tokensCss).toMatch(/--tap-target:\s*44px/);
+    const stepperBtn = globalCss.match(/\.stepper-btn\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(stepperBtn).toMatch(/min-width:\s*var\(--tap-target\)/);
+    expect(stepperBtn).toMatch(/min-height:\s*var\(--tap-target\)/);
+  });
+
   it('el rail mide 84 px, sus etiquetas cortas no se parten y destinos de un ítem usan 2 columnas', () => {
     expect(tokensCss).toMatch(/--rail-width:\s*84px;/);
     const captionBlock = globalCss.match(/\.nav-caption\s*\{([^}]*)\}/)?.[1] ?? '';

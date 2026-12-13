@@ -1328,13 +1328,18 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(await screen.findByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText('Institución'), 'inst-inbal');
+    await waitFor(() => expect(screen.getByLabelText('Área / División')).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText('Área / División'), 'area-esmeralda');
+    await waitFor(() => expect(screen.getByLabelText('Carrera')).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText('Carrera'), 'car-inbal-av');
     await user.click(screen.getByRole('button', { name: 'Agregar objetivo' }));
 
     await user.click(screen.getByRole('button', { name: 'Continuar a disponibilidad' }));
     expect(await screen.findByRole('heading', { name: /Paso 2/i })).toBeInTheDocument();
     expect(
-      screen.getByLabelText(/Cuota semanal prioritaria para Componentes prácticos/i),
+      screen.getByRole('group', { name: /Cuota semanal prioritaria para Componentes prácticos/i }),
     ).toBeInTheDocument();
+    expect(screen.getByText('3 bloques · 120 min/sem')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Continuar a autopercepción' }));
     expect(await screen.findByRole('heading', { name: /Paso 3/i })).toBeInTheDocument();
@@ -1346,6 +1351,370 @@ describe('estudIAmx Web Shell & Auth', () => {
       expect(apiClient.saveEntrevista).toHaveBeenCalledTimes(1);
     });
     expect(await screen.findByRole('button', { name: 'Plan de estudio' })).toBeInTheDocument();
+  });
+
+  it('Paso 1 de Entrevista inicial inicia sin preselección en cascada y asigna Principal al primero y Secundario a los siguientes', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient({
+      getMe: vi.fn(async () => ({
+        aspirante_id: 'asp-mafer',
+        email: 'mafer@estudiamx.test',
+        nombre: 'Mafer',
+        tema_preferido: 'claro' as const,
+        rol: 'aspirante',
+        entrevista_completada: false,
+      })),
+    });
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    expect(await screen.findByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+
+    const instSelect = screen.getByLabelText('Institución') as HTMLSelectElement;
+    const areaSelect = screen.getByLabelText('Área / División') as HTMLSelectElement;
+    const carreraSelect = screen.getByLabelText('Carrera') as HTMLSelectElement;
+    const addBtn = screen.getByRole('button', { name: 'Agregar objetivo' });
+
+    expect(instSelect.value).toBe('');
+    expect(instSelect.options[0]?.textContent).toBe('Elige institución');
+    expect(areaSelect).toBeDisabled();
+    expect(areaSelect.value).toBe('');
+    expect(areaSelect.options[0]?.textContent).toBe('Elige área');
+    expect(carreraSelect).toBeDisabled();
+    expect(carreraSelect.value).toBe('');
+    expect(carreraSelect.options[0]?.textContent).toBe('Elige carrera');
+    expect(addBtn).toBeDisabled();
+
+    // Cascada: elegir Institución habilita Área pero mantiene Carrera y Agregar deshabilitados.
+    await user.selectOptions(instSelect, 'inst-inbal');
+    await waitFor(() => expect(areaSelect).toBeEnabled());
+    expect(areaSelect.value).toBe('');
+    expect(carreraSelect).toBeDisabled();
+    expect(addBtn).toBeDisabled();
+
+    // Elegir Área habilita Carrera pero mantiene Agregar deshabilitado hasta elegir Carrera.
+    await user.selectOptions(areaSelect, 'area-esmeralda');
+    await waitFor(() => expect(carreraSelect).toBeEnabled());
+    expect(carreraSelect.value).toBe('');
+    expect(addBtn).toBeDisabled();
+
+    await user.selectOptions(carreraSelect, 'car-inbal-av');
+    expect(addBtn).toBeEnabled();
+
+    await user.click(addBtn);
+
+    const objetivosList = await screen.findByRole('list', { name: 'Objetivos seleccionados' });
+    expect(objetivosList).toHaveTextContent('Artes Visuales (INBAL)');
+
+    const prioInbal = screen.getByLabelText(/Prioridad.*Artes Visuales/i) as HTMLSelectElement;
+    expect(prioInbal.value).toBe('principal');
+
+    // Al agregar el primero se reinicia la cascada sin preselección engañosa.
+    expect(instSelect.value).toBe('');
+    expect(areaSelect).toBeDisabled();
+    expect(carreraSelect).toBeDisabled();
+    expect(addBtn).toBeDisabled();
+
+    // Segundo objetivo agregado recibe Secundario automáticamente, ambos editables.
+    await user.selectOptions(instSelect, 'inst-unam');
+    await waitFor(() => expect(areaSelect).toBeEnabled());
+    await user.selectOptions(areaSelect, 'area-4');
+    await waitFor(() => expect(carreraSelect).toBeEnabled());
+    await user.selectOptions(carreraSelect, 'car-unam-di');
+    await user.click(addBtn);
+
+    const prioUnam = await screen.findByLabelText(/Prioridad.*Diseño Industrial \(UNAM\)/i) as HTMLSelectElement;
+    expect(prioUnam.value).toBe('secundario');
+
+    await user.selectOptions(prioUnam, 'principal');
+    expect(prioUnam.value).toBe('principal');
+    await user.selectOptions(prioInbal, 'secundario');
+    expect(prioInbal.value).toBe('secundario');
+  });
+
+  it('Paso 1 bloquea navegación del encabezado sin objetivo activo y auto-agrega Carrera elegida al continuar', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient({
+      getMe: vi.fn(async () => ({
+        aspirante_id: 'asp-mafer',
+        email: 'mafer@estudiamx.test',
+        nombre: 'Mafer',
+        tema_preferido: 'claro' as const,
+        rol: 'aspirante',
+        entrevista_completada: false,
+      })),
+    });
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    expect(await screen.findByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+
+    // Intentar saltar con los botones del encabezado sin objetivos bloquea y muestra aviso.
+    await user.click(screen.getByRole('button', { name: '2. Disponibilidad' }));
+    expect(screen.getByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/Objetivo de admisión activo/i);
+
+    await user.click(screen.getByRole('button', { name: '3. Autopercepción' }));
+    expect(screen.getByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/Objetivo de admisión activo/i);
+
+    await user.click(screen.getByRole('button', { name: 'Continuar a disponibilidad' }));
+    expect(screen.getByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/Objetivo de admisión activo/i);
+
+    // Elegir una Carrera (INBAL, con Componentes prácticos) sin pulsar Agregar objetivo.
+    await user.selectOptions(screen.getByLabelText('Institución'), 'inst-inbal');
+    await waitFor(() => expect(screen.getByLabelText('Área / División')).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText('Área / División'), 'area-esmeralda');
+    await waitFor(() => expect(screen.getByLabelText('Carrera')).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText('Carrera'), 'car-inbal-av');
+
+    // Aunque ya hay Carrera elegida, los botones del encabezado siguen pidiendo objetivo activo.
+    await user.click(screen.getByRole('button', { name: '2. Disponibilidad' }));
+    expect(screen.getByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+
+    // Al pulsar "Continuar a disponibilidad", auto-agrega la Carrera como Principal, verifica prácticos y avanza al Paso 2.
+    await user.click(screen.getByRole('button', { name: 'Continuar a disponibilidad' }));
+    expect(await screen.findByRole('heading', { name: /Paso 2/i })).toBeInTheDocument();
+    expect(apiClient.getExamenDetalle).toHaveBeenCalledWith('valid-token', 'car-inbal-av');
+    expect(
+      screen.getByRole('group', { name: /Cuota semanal prioritaria para Componentes prácticos/i }),
+    ).toBeInTheDocument();
+
+    // Al volver al Paso 1, la Carrera auto-agregada aparece en la lista como Principal.
+    await user.click(screen.getByRole('button', { name: '1. Objetivos' }));
+    expect(await screen.findByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Objetivos seleccionados' });
+    expect(list).toHaveTextContent('Artes Visuales (INBAL)');
+    expect((screen.getByLabelText(/Prioridad.*Artes Visuales/i) as HTMLSelectElement).value).toBe(
+      'principal',
+    );
+  });
+
+  it('Paso 2 ofrece presets semanales y steppers táctiles de 25 y 60 min con resumen semanal en vivo', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient({
+      getMe: vi.fn(async () => ({
+        aspirante_id: 'asp-mafer',
+        email: 'mafer@estudiamx.test',
+        nombre: 'Mafer',
+        tema_preferido: 'claro' as const,
+        rol: 'aspirante',
+        entrevista_completada: false,
+      })),
+    });
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    expect(await screen.findByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Institución'), 'inst-unam');
+    await waitFor(() => expect(screen.getByLabelText('Área / División')).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText('Área / División'), 'area-4');
+    await waitFor(() => expect(screen.getByLabelText('Carrera')).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText('Carrera'), 'car-unam-di');
+    await user.click(screen.getByRole('button', { name: 'Continuar a disponibilidad' }));
+
+    expect(await screen.findByRole('heading', { name: /Paso 2/i })).toBeInTheDocument();
+
+    // No debe haber inputs numéricos crudos para los días en Paso 2.
+    expect(document.querySelectorAll('.availability-list input[type="number"]')).toHaveLength(0);
+
+    const ligeroBtn = screen.getByRole('button', { name: 'Ligero ~4 h/sem' });
+    const estandarBtn = screen.getByRole('button', { name: 'Estándar ~7 h/sem' });
+    const intensivoBtn = screen.getByRole('button', { name: 'Intensivo ~11 h/sem' });
+    expect(ligeroBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/7 bloques/i)).toBeInTheDocument();
+    expect(screen.getByText(/245 min\/sem/i)).toBeInTheDocument();
+
+    // Aplicar preset Estándar (~7 h/sem).
+    await user.click(estandarBtn);
+    expect(estandarBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(ligeroBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText(/14 bloques/i)).toBeInTheDocument();
+    expect(screen.getByText(/420 min\/sem/i)).toBeInTheDocument();
+
+    // Aplicar preset Intensivo (~11 h/sem).
+    await user.click(intensivoBtn);
+    expect(intensivoBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/665 min\/sem/i)).toBeInTheDocument();
+
+    // Volver a Ligero y ajustar Lunes con steppers (25 min: 0..6, 60 min: 0..4).
+    await user.click(ligeroBtn);
+    const subLunes25 = screen.getByRole('button', { name: 'Quitar bloque de 25 min en Lunes' });
+    const addLunes25 = screen.getByRole('button', { name: 'Agregar bloque de 25 min en Lunes' });
+    const subLunes60 = screen.getByRole('button', { name: 'Quitar bloque de 60 min en Lunes' });
+    const addLunes60 = screen.getByRole('button', { name: 'Agregar bloque de 60 min en Lunes' });
+
+    expect(subLunes60).toBeDisabled();
+    await user.click(subLunes25);
+    expect(subLunes25).toBeDisabled();
+    expect(screen.getByText(/6 bloques/i)).toBeInTheDocument();
+
+    for (let i = 0; i < 6; i += 1) {
+      await user.click(addLunes25);
+    }
+    expect(addLunes25).toBeDisabled();
+
+    for (let i = 0; i < 4; i += 1) {
+      await user.click(addLunes60);
+    }
+    expect(addLunes60).toBeDisabled();
+
+    // Con la semana editada manualmente, ningún preset aparece activo.
+    expect(ligeroBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(estandarBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(intensivoBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Al guardar, envía los conteos editados en disponibilidad.
+    await user.click(screen.getByRole('button', { name: 'Continuar a autopercepción' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar entrevista' }));
+    await waitFor(() => expect(apiClient.saveEntrevista).toHaveBeenCalledTimes(1));
+
+    const payload = vi.mocked(apiClient.saveEntrevista).mock.calls[0][1];
+    const lunesCorta = payload.disponibilidad.find(
+      (r) => r.dia_semana === 0 && r.tipo_ranura === 'corta',
+    );
+    const lunesLarga = payload.disponibilidad.find(
+      (r) => r.dia_semana === 0 && r.tipo_ranura === 'larga',
+    );
+    expect(lunesCorta?.cantidad_ranuras).toBe(6);
+    expect(lunesLarga?.cantidad_ranuras).toBe(4);
+  });
+
+  it('Paso 2 edita Componentes prácticos con stepper de 40 min/sem y envía bloques × 40', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient({
+      getMe: vi.fn(async () => ({
+        aspirante_id: 'asp-mafer',
+        email: 'mafer@estudiamx.test',
+        nombre: 'Mafer',
+        tema_preferido: 'claro' as const,
+        rol: 'aspirante',
+        entrevista_completada: false,
+      })),
+    });
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    expect(await screen.findByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Institución'), 'inst-inbal');
+    await waitFor(() => expect(screen.getByLabelText('Área / División')).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText('Área / División'), 'area-esmeralda');
+    await waitFor(() => expect(screen.getByLabelText('Carrera')).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText('Carrera'), 'car-inbal-av');
+    await user.click(screen.getByRole('button', { name: 'Continuar a disponibilidad' }));
+
+    expect(await screen.findByRole('heading', { name: /Paso 2/i })).toBeInTheDocument();
+    expect(screen.getByText('3 bloques · 120 min/sem')).toBeInTheDocument();
+
+    const addPractico = screen.getByRole('button', {
+      name: 'Agregar bloque práctico de 40 min/semana',
+    });
+    const subPractico = screen.getByRole('button', {
+      name: 'Quitar bloque práctico de 40 min/semana',
+    });
+
+    await user.click(addPractico);
+    expect(screen.getByText('4 bloques · 160 min/sem')).toBeInTheDocument();
+
+    await user.click(subPractico);
+    await user.click(subPractico);
+    expect(screen.getByText('2 bloques · 80 min/sem')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Continuar a autopercepción' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar entrevista' }));
+
+    await waitFor(() => expect(apiClient.saveEntrevista).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(apiClient.saveEntrevista).mock.calls[0][1].cuota_practica_semanal_min).toBe(
+      80,
+    );
+  });
+
+  it('Entrevista inicial en edición preserva cuota práctica previa no múltiplo de 40 sin tocar stepper y la redondea solo al editarla', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const savedEntrevista = {
+      completada: true,
+      cuota_practica_semanal_min: 90,
+      promedio_bachillerato: 8.5,
+      contexto_abierto: null,
+      tiene_componentes_practicos: true,
+      objetivos: [
+        {
+          id: 'obj-inbal',
+          carrera_id: 'car-inbal-av',
+          carrera_nombre: 'Artes Visuales (INBAL)',
+          institucion_nombre: 'INBAL',
+          area_nombre: 'ENPEG La Esmeralda',
+          prioridad: 'principal' as const,
+          estado: 'activo' as const,
+          ventana_inicio: '2027-06-01',
+          ventana_fin: '2027-07-15',
+          fecha_examen_estimada: '2027-06-15',
+        },
+      ],
+      disponibilidad: [],
+      autopercepcion: [],
+    };
+    const apiClient = createMockApiClient({
+      getEntrevista: vi.fn(async () => savedEntrevista),
+    });
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: /Entrevista inicial/i }));
+    expect(await screen.findByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+
+    // Sin tocar el stepper práctico, pasar al Paso 2, Paso 3 y guardar preserva exactamente 90 min.
+    await user.click(screen.getByRole('button', { name: '2. Disponibilidad' }));
+    expect(await screen.findByRole('heading', { name: /Paso 2/i })).toBeInTheDocument();
+    expect(screen.getByText(/90 min\/sem/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Continuar a autopercepción' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar entrevista' }));
+
+    await waitFor(() => expect(apiClient.saveEntrevista).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(apiClient.saveEntrevista).mock.calls[0][1].cuota_practica_semanal_min).toBe(
+      90,
+    );
+
+    // Al volver a Entrevista inicial y tocar el stepper práctico, se ajusta al múltiplo de 40.
+    await user.click(await screen.findByRole('button', { name: /Entrevista inicial/i }));
+    expect(await screen.findByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '2. Disponibilidad' }));
+    expect(await screen.findByRole('heading', { name: /Paso 2/i })).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Quitar bloque práctico de 40 min/semana' }),
+    );
+    expect(screen.getByText('2 bloques · 80 min/sem')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Continuar a autopercepción' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar entrevista' }));
+
+    await waitFor(() => expect(apiClient.saveEntrevista).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(apiClient.saveEntrevista).mock.calls[1][1].cuota_practica_semanal_min).toBe(
+      80,
+    );
   });
 
   it('renderiza Ficha de concepto y Práctica en Modo foco (5 incisos, atasco, cuarentena, Escape y cola offline)', async () => {
@@ -1814,6 +2183,40 @@ describe('Auditoría de accesibilidad (ticket 11)', () => {
     document.querySelectorAll('.state-badge').forEach((b) => {
       expect((b.textContent ?? '').trim().length).toBeGreaterThan(0);
     });
+  });
+
+  it('Entrevista inicial (Pasos 1, 2 y 3): selectores, steppers y controles sin fallos semánticos', async () => {
+    const user = userEvent.setup();
+    const apiClient = createMockApiClient({
+      getMe: vi.fn(async () => ({
+        aspirante_id: 'asp-mafer',
+        email: 'mafer@estudiamx.test',
+        nombre: 'Mafer',
+        tema_preferido: 'claro' as const,
+        rol: 'aspirante',
+        entrevista_completada: false,
+      })),
+    });
+
+    render(<App authClient={createMockAuthClient(session)} apiClient={apiClient} />);
+    expect(await screen.findByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+    expect(auditSemantics()).toEqual([]);
+
+    await user.selectOptions(screen.getByLabelText('Institución'), 'inst-inbal');
+    await waitFor(() => expect(screen.getByLabelText('Área / División')).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText('Área / División'), 'area-esmeralda');
+    await waitFor(() => expect(screen.getByLabelText('Carrera')).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText('Carrera'), 'car-inbal-av');
+    await user.click(screen.getByRole('button', { name: 'Agregar objetivo' }));
+    expect(auditSemantics()).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Continuar a disponibilidad' }));
+    expect(await screen.findByRole('heading', { name: /Paso 2/i })).toBeInTheDocument();
+    expect(auditSemantics()).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Continuar a autopercepción' }));
+    expect(await screen.findByRole('heading', { name: /Paso 3/i })).toBeInTheDocument();
+    expect(auditSemantics()).toEqual([]);
   });
 });
 

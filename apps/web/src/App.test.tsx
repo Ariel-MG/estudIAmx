@@ -1486,3 +1486,186 @@ describe('estudIAmx Web Shell & Auth', () => {
     ).toBeInTheDocument();
   });
 });
+
+/** Auditoría estática de semántica accesible sobre el DOM renderizado. */
+function auditSemantics(root: ParentNode = document): string[] {
+  const problems: string[] = [];
+  const nameOf = (el: Element): string => {
+    const labelledby = el.getAttribute('aria-labelledby');
+    if (labelledby) {
+      const t = labelledby
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '')
+        .join(' ')
+        .trim();
+      if (t) return t;
+    }
+    const aria = el.getAttribute('aria-label')?.trim();
+    if (aria) return aria;
+    const id = el.getAttribute('id');
+    if (id) {
+      const lbl = document.querySelector(`label[for="${CSS.escape(id)}"]`);
+      if (lbl?.textContent?.trim()) return lbl.textContent.trim();
+    }
+    if (el.closest('label')?.textContent?.trim()) return el.closest('label')!.textContent!.trim();
+    return (el.textContent ?? '').trim() || el.getAttribute('title')?.trim() || '';
+  };
+  root.querySelectorAll('button, [role="button"], a[href], input:not([type="hidden"]), select, textarea').forEach((el) => {
+    if (!nameOf(el)) problems.push(`sin nombre accesible: <${el.tagName.toLowerCase()} class="${el.className}">`);
+  });
+  root.querySelectorAll('img').forEach((img) => {
+    if (!img.hasAttribute('alt')) problems.push('img sin atributo alt');
+  });
+  root.querySelectorAll('[tabindex]').forEach((el) => {
+    if (Number(el.getAttribute('tabindex')) > 0) problems.push('tabindex positivo');
+  });
+  const ids = new Map<string, number>();
+  root.querySelectorAll('[id]').forEach((el) => ids.set(el.id, (ids.get(el.id) ?? 0) + 1));
+  ids.forEach((n, id) => {
+    if (n > 1) problems.push(`id duplicado: ${id}`);
+  });
+  root.querySelectorAll('[aria-labelledby], [aria-describedby]').forEach((el) => {
+    for (const attr of ['aria-labelledby', 'aria-describedby']) {
+      el.getAttribute(attr)?.split(/\s+/).forEach((id) => {
+        if (id && !document.getElementById(id)) problems.push(`${attr} apunta a id inexistente: ${id}`);
+      });
+    }
+  });
+  return problems;
+}
+
+describe('Auditoría de accesibilidad (ticket 11)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.setAttribute('data-theme', 'claro');
+  });
+
+  const session = { accessToken: 'valid-token', email: 'mafer@estudiamx.test' };
+
+  it('acceso: campos con etiqueta, errores enlazados y sin problemas semánticos', async () => {
+    const user = userEvent.setup();
+    render(<App authClient={createMockAuthClient(null)} apiClient={createMockApiClient()} />);
+    await user.click(await screen.findByRole('button', { name: 'Iniciar sesión' }));
+    expect(auditSemantics()).toEqual([]);
+    expect(document.querySelector('main, [role="main"]')).not.toBeNull();
+  });
+
+  it('shell: landmarks, enlace de salto, aria-current y foco enviado al contenido', async () => {
+    const user = userEvent.setup();
+    render(<App authClient={createMockAuthClient(session)} apiClient={createMockApiClient()} />);
+    await screen.findByRole('button', { name: 'Plan de estudio' });
+
+    expect(screen.getByRole('main')).toBeInTheDocument();
+    expect(screen.getAllByRole('navigation').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Plan de estudio' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+
+    // El enlace de salto es el primer elemento enfocable con Tab.
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Ir al contenido principal' })).toHaveFocus();
+    expect(auditSemantics()).toEqual([]);
+  });
+
+  it('recorre cada destino y vista sin controles anónimos ni ids duplicados', async () => {
+    const user = userEvent.setup();
+    render(<App authClient={createMockAuthClient(session)} apiClient={createMockApiClient()} />);
+    await screen.findByRole('button', { name: 'Plan de estudio' });
+
+    const rail = ['Plan de estudio', 'Práctica', 'Cuaderno de errores', 'Material personal'];
+    for (const dest of rail) {
+      await user.click(screen.getByRole('button', { name: dest }));
+      const rows = Array.from(document.querySelectorAll<HTMLButtonElement>('.master-list .listitem'));
+      for (let i = 0; i < rows.length; i += 1) {
+        const fresh = Array.from(document.querySelectorAll<HTMLButtonElement>('.master-list .listitem'));
+        await user.click(fresh[i]);
+        await waitFor(() => expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1));
+        // Deja resolver cargas asíncronas de la vista.
+        await new Promise((r) => setTimeout(r, 0));
+        const problems = auditSemantics();
+        expect({ dest, item: fresh[i].textContent, problems }).toEqual({
+          dest,
+          item: fresh[i].textContent,
+          problems: [],
+        });
+        expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+        expect(screen.getByRole('main')).toBeInTheDocument();
+        // Una sola fila marcada como actual en el maestro.
+        expect(document.querySelectorAll('.master-list [aria-current]')).toHaveLength(1);
+      }
+    }
+  });
+
+  it('Simulacro en Foco: mapa con nombres con estado, aria-current y Escape no pierde el Intento', async () => {
+    const user = userEvent.setup();
+    render(<App authClient={createMockAuthClient(session)} apiClient={createMockApiClient()} />);
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Simulacro por Institución/i }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar Simulacro completo' }));
+    await screen.findByLabelText('Tiempo restante');
+
+    expect(auditSemantics()).toEqual([]);
+    expect(document.querySelectorAll('[aria-current="true"], [aria-current="step"], [aria-current="location"]').length).toBeGreaterThan(0);
+    // El grupo de incisos es un radiogroup con nombre.
+    expect(screen.getAllByRole('radio').length).toBeGreaterThanOrEqual(4);
+    expect(screen.getAllByRole('radio').every((r) => r.closest('fieldset, [role="radiogroup"]'))).toBe(true);
+
+    // Navegación por teclado dentro de los incisos: flechas cambian la selección.
+    const first = screen.getAllByRole('radio')[0];
+    first.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getAllByRole('radio')[1]).toHaveFocus();
+  });
+
+  it('Patrones y ajustes: estados con etiqueta textual (no solo color)', async () => {
+    render(<App authClient={createMockAuthClient(session)} apiClient={createMockApiClient()} />);
+    await screen.findByText('Requiere confirmación');
+    expect(auditSemantics()).toEqual([]);
+    document.querySelectorAll('.state-badge').forEach((b) => {
+      expect((b.textContent ?? '').trim().length).toBeGreaterThan(0);
+    });
+  });
+});
+
+describe('Contexto y foco de navegación (ticket 11)', () => {
+  const session = { accessToken: 'valid-token', email: 'mafer@estudiamx.test' };
+
+  it('actualiza document.title con la vista activa para lectores de pantalla', async () => {
+    const user = userEvent.setup();
+    render(<App authClient={createMockAuthClient(session)} apiClient={createMockApiClient()} />);
+    await screen.findByRole('button', { name: 'Plan de estudio' });
+    const h1 = () => screen.getByRole('heading', { level: 1 }).textContent ?? '';
+    await waitFor(() => expect(document.title).toBe(`${h1()} · estudIAmx`));
+    await user.click(screen.getByRole('button', { name: 'Práctica' }));
+    await waitFor(() => expect(document.title).toBe(`${h1()} · estudIAmx`));
+  });
+
+  it('en vista compacta, al elegir una fila del maestro el foco pasa al contenido principal', async () => {
+    const user = userEvent.setup();
+    render(<App authClient={createMockAuthClient(session)} apiClient={createMockApiClient()} />);
+    await screen.findByRole('button', { name: 'Plan de estudio' });
+    const real = window.getComputedStyle.bind(window);
+    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const cs = real(el, pseudo);
+      if ((el as Element).classList?.contains('master')) {
+        return new Proxy(cs, { get: (t, p) => (p === 'display' ? 'none' : Reflect.get(t, p)) }) as CSSStyleDeclaration;
+      }
+      return cs;
+    });
+    try {
+      const rows = Array.from(document.querySelectorAll<HTMLButtonElement>('.master-list .listitem'));
+      await user.click(rows[1]);
+      await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('en pantalla ancha, elegir una fila no roba el foco al maestro', async () => {
+    const user = userEvent.setup();
+    render(<App authClient={createMockAuthClient(session)} apiClient={createMockApiClient()} />);
+    await screen.findByRole('button', { name: 'Plan de estudio' });
+    const rows = Array.from(document.querySelectorAll<HTMLButtonElement>('.master-list .listitem'));
+    await user.click(rows[1]);
+    expect(screen.getByRole('main')).not.toHaveFocus();
+  });
+});

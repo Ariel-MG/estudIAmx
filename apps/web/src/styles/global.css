@@ -368,7 +368,6 @@ svg {
   display: grid;
   grid-template-columns: var(--rail-width) var(--list-width) minmax(0, 1fr);
   height: 100dvh;
-  min-height: 600px;
   background: var(--paper);
   overflow: hidden;
 }
@@ -382,6 +381,11 @@ svg {
   border-right: 1px solid var(--divider);
   padding: var(--space-16) var(--space-8);
   z-index: 10;
+  overflow-y: auto;
+}
+
+.detail:focus-visible {
+  outline-offset: -3px;
 }
 
 .rail-brand {
@@ -1057,6 +1061,55 @@ svg {
 
   .auth-card {
     padding: var(--space-20);
+  }
+
+  .shell-app.focus .detail {
+    padding: var(--space-16);
+  }
+}
+
+/* Reflujo a 320 CSS px: la barra superior cabe sin desplazamiento horizontal */
+@media (max-width: 420px) {
+  .rail {
+    padding-inline: var(--space-4);
+    gap: 0;
+  }
+
+  .rail-brand {
+    display: none;
+  }
+
+  .detail-header h1 {
+    font-size: 28px;
+    line-height: 36px;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Landscape corto (móvil horizontal): mantener rail utilizable */
+@media (max-height: 480px) and (orientation: landscape) {
+  .rail {
+    gap: var(--space-4);
+    padding-block: var(--space-8);
+  }
+
+  .rail-brand {
+    display: none;
+  }
+}
+
+/* Modo de alto contraste forzado: conservar indicadores de estado y selección */
+@media (forced-colors: active) {
+  .listitem[aria-current="true"],
+  .nav-icon[aria-current="page"],
+  .map-cell[aria-current="true"],
+  .reactivo-choice:has(input:checked) {
+    border: 2px solid Highlight;
+  }
+
+  .map-cell.marked::before {
+    forced-color-adjust: none;
+    background: Mark;
   }
 }
 

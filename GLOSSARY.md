@@ -125,5 +125,5 @@ _Avoid_: Debilidad, tendencia, diagnóstico de error
 ### Acompañamiento
 
 **MaIA**:
-La asistente de inteligencia artificial acotada de `estudIAmx` que acompaña al **Aspirante** con tono directo mediante mini-hilos contextuales (3–5 turnos, nunca chat libre global) en momentos específicos (**Entrevista inicial**, síntesis de **Patrones de fallo** y **Puntos de control**, dudas puntuales en **Reactivos** o sobre un **Tema** / **Ficha de concepto**, consultas sobre **Material personal** y ayuda breve sobre cómo usar la pantalla actual).
-_Avoid_: Tutor IA, chatbot, bot, asistente genérico
+La inteligencia artificial acotada de `estudIAmx` que responde al **Aspirante** con tono directo mediante mini-hilos contextuales (3–5 turnos, nunca chat libre global) en momentos específicos (**Entrevista inicial**, síntesis de **Patrones de fallo** y **Puntos de control**, dudas puntuales en **Reactivos** o sobre un **Tema** / **Ficha de concepto**, consultas sobre **Material personal** y ayuda breve sobre cómo usar la pantalla actual).
+_Avoid_: Tutor IA, chatbot, bot, asistente

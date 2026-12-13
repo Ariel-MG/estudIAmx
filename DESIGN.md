@@ -119,7 +119,7 @@ Todos los componentes se implementan con controles HTML nativos o equivalentes s
 | Button | label, variant primary/secondary/text/icon, disabled, pending, icon | Alto mínimo 44; padding inline 16; radio 8; hover/pressed/focus-visible; carga no cambia ancho ni duplica la acción; label claro. Disabled solo si acción no válida y con motivo cercano cuando sea necesario. |
 | BlockCard | Materia/Tema, duración, tipo, estado, contexto, acción | Tarjeta 12 px, padding 16–20; una acción principal; estado textual. En Dibujo protegido, trama solo de fondo y textos en Hoja. No todo bloque es un examen ni una tarea. |
 | Reactivo | id, enunciado, incisos 4 o 5, selección, modo, feedback, contexto | Fieldset/radiogroup con legend; incisos A–D o A–E, 52 px mínimo; selección azul, no evaluación implícita. En Práctica, evaluar bajo acción explícita; feedback con explicación y etiquetas Correcto/Revisar. En Simulacro ocultar solución y consulta que revele la respuesta hasta finalizar el Intento. No asumir formatos oficiales. |
-| MaiaCard | contexto, título, síntesis, referencia, estado opcional, acción contextual | Avatar de 32; borde lateral azul; título sin colorear IA; 2–4 líneas y acción concreta; no simular chat. En consulta de PDF, referencia de página o mensaje de ausencia de evidencia. No usar avatar en mensajes de sistema genéricos. |
+| MaiaCard | contexto, título, síntesis, referencia, estado opcional, acción contextual | Avatar de 32 en un encabezado sobre `accent-soft` separado por divisor; contenedor en Hoja con borde `divider` de 1 px, sin borde lateral de acento; título sin colorear IA; 2–4 líneas y acción concreta; no simular chat. En consulta de PDF, referencia de página o mensaje de ausencia de evidencia. No usar avatar en mensajes de sistema genéricos. |
 | ReactivoMap | índice, actual, respondido, marcado | Celda 44 × 44, gap 8; contorno para actual; punto para respondido; marca ocre para revisión; `aria-current`, nombre accesible con estados combinados. Marcado independiente de respondido; no mostrar acierto/fracaso durante Simulacro. |
 | Rail | destino, selección, etiquetas | 64 px, control 44; estado activo con borde y fondo; nombre accesible y tooltip opcional; no destino de MaIA. |
 | MasterList | filas, seleccionado, filtro, empty | Filas identificables por título/contexto, selección visible, desplazamiento restaurado. En vista compacta regresar al maestro y conservar foco. |
@@ -134,7 +134,7 @@ Todos los componentes se implementan con controles HTML nativos o equivalentes s
 4. Material personal: consulta privada dentro de la ficha del PDF; identificar documento y página. Si no hay evidencia suficiente, explicarlo. No inventar una cita ni compartir archivos del Aspirante.
 5. Ayuda breve de uso de la pantalla actual: orientación puntual sobre cómo navegar o usar los controles de la vista abierta (mini-hilo acotado, sin convertirse en chat libre).
 
-MaIA no tiene destino propio, burbuja flotante, mascota ni presencia permanente. Nunca llamarla «Tutor IA», «chatbot», «bot» ni «asistente». Mantener un registro neutral de los datos del Aspirante, sin exposición pública ni promesas de admisión.
+MaIA no tiene destino propio, burbuja flotante, mascota ni presencia permanente. Nunca llamarla «Tutor IA», «chatbot», «bot» ni «asistente». La ayuda breve de pantalla se ofrece con un disparador de texto discreto, sin avatar, y solo se despliega a petición. Mantener un registro neutral de los datos del Aspirante, sin exposición pública ni promesas de admisión.
 
 ## 7. Voz, vocabulario y contenido
 

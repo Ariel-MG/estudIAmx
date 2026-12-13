@@ -641,6 +641,73 @@ function createMockApiClient(overrides: Partial<ApiClient> = {}): ApiClient {
         bloques: [],
       },
     })),
+    getFichaTema: vi.fn(async () => ({
+      id: 'ficha-1',
+      tema_id: 'tema-arit',
+      tema_nombre: 'Aritmética básica',
+      titulo: 'Pendiente y ecuación de la recta',
+      idea_central: 'La pendiente $m$ mide el cambio vertical.',
+      desarrollo_md: 'Cuando $m > 0$ la recta crece.',
+      formula_latex: 'm = \\frac{y_2 - y_1}{x_2 - x_1}',
+      ejemplo_resuelto_md: 'Para $(1,2)$ y $(3,6)$, $m = 2$.',
+      error_tipico: 'Invertir $\\Delta x$ y $\\Delta y$.',
+      palabras_aprox: 220,
+    })),
+    iniciarPractica: vi.fn(async () => ({
+      practica_sesion_id: 'ps-1',
+      tema_id: 'tema-arit',
+      tema_nombre: 'Aritmética básica',
+      bloque_id: null,
+      ficha_disponible: true,
+      reactivos: [
+        {
+          id: 'r-uam-1',
+          tema_id: 'tema-arit',
+          examen_referencia_nombre: 'UAM División CAD',
+          estilo_etiqueta: 'Estilo UAM',
+          num_incisos: 5,
+          tiempo_objetivo_seg: 60,
+          enunciado_md: 'Calcula el valor de $2x + 1$ cuando $x = 3$.',
+          estimulo_tipo: 'svg' as const,
+          estimulo_contenido:
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><rect width="80" height="20" fill="#2C4A86"/></svg>',
+          opciones: [
+            { clave: 'A', texto_md: '5' },
+            { clave: 'B', texto_md: '7' },
+            { clave: 'C', texto_md: '8' },
+            { clave: 'D', texto_md: '9' },
+            { clave: 'E', texto_md: '10' },
+          ],
+        },
+      ],
+    })),
+    registrarIntentoPractica: vi.fn(async (_token, _sesionId, payload) => ({
+      intento_id: 'int-1',
+      client_intento_id: payload.client_intento_id,
+      ya_registrado: false,
+      es_correcto: payload.opcion_elegida === 'B',
+      atasco_tiempo: true,
+      respuesta_correcta: 'B',
+      explicacion_elegida_md: 'Al sustituir $x = 3$ se obtiene $2(3) + 1 = 7$.',
+      explicacion_correcta_md: 'Al sustituir $x = 3$ se obtiene $2(3) + 1 = 7$.',
+      desarrollo_paso_a_paso_md: 'Multiplicamos $2 \\cdot 3 = 6$ y sumamos $1$.',
+      dominio_tema_actualizado: 0.72,
+    })),
+    sincronizarIntentosPractica: vi.fn(async (_token, intentos) => ({
+      sincronizados: intentos.length,
+      duplicados_omitidos: 0,
+      resultados: [],
+    })),
+    cerrarPractica: vi.fn(async (_token, sesionId, completada) => ({
+      practica_sesion_id: sesionId,
+      estado: completada ? ('completada' as const) : ('cerrada_parcial' as const),
+      bloque_completado: false,
+    })),
+    reportarReactivo: vi.fn(async (_token, reactivoId) => ({
+      reporte_id: 'rep-1',
+      reactivo_id: reactivoId,
+      estado_reactivo: 'cuarentena',
+    })),
     ...overrides,
   };
 }
@@ -900,7 +967,7 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(await screen.findByRole('button', { name: 'Plan de estudio' })).toBeInTheDocument();
   });
 
-  it('renderiza Reactivo y Ficha de concepto con KaTeX y SVG sanitizado en Práctica', async () => {
+  it('renderiza Ficha de concepto y Práctica en Modo foco (5 incisos, atasco, cuarentena, Escape y cola offline)', async () => {
     const user = userEvent.setup();
     const authClient = createMockAuthClient({
       accessToken: 'valid-token',
@@ -913,21 +980,72 @@ describe('estudIAmx Web Shell & Auth', () => {
     await user.click(await screen.findByRole('button', { name: 'Práctica' }));
     await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
 
+    await user.click(await screen.findByRole('button', { name: 'Consultar Ficha de concepto' }));
     expect(
       await screen.findByRole('heading', { name: 'Pendiente y ecuación de la recta' }),
     ).toBeInTheDocument();
     expect(document.querySelectorAll('.katex').length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: 'Iniciar práctica en modo foco' }));
+    expect(await screen.findByText('Estilo UAM')).toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
     expect(document.querySelector('.stimulus-svg svg')).not.toBeNull();
+
+    // 5 incisos UAM
+    expect(screen.getByRole('radio', { name: 'Opción E' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('radio', { name: 'Opción B' }));
     await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
-    expect(screen.getByText('Correcto.')).toBeInTheDocument();
 
+    expect(await screen.findByText('Correcto.')).toBeInTheDocument();
+    expect(screen.getByText(/Atasco de tiempo registrado/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Reportar error' }));
+    await user.click(screen.getByRole('button', { name: 'Enviar reporte' }));
+    expect(await screen.findByText(/Reactivo enviado a cuarentena/i)).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(apiClient.cerrarPractica).toHaveBeenCalledWith('valid-token', 'ps-1', false);
+    expect(await screen.findByText(/Sesión guardada sin penalización/i)).toBeInTheDocument();
+
+    // Sanitización de SVG contra XSS
     const cleaned = sanitizeSvgMarkup(
       '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect onload="alert(2)" width="10" height="10"/></svg>',
     );
     expect(cleaned).not.toContain('<script');
     expect(cleaned).not.toContain('onload');
+  });
+
+  it('encola intento localmente ante micro-corte de red y sincroniza al recuperar conexión', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient({
+      registrarIntentoPractica: vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    });
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar práctica en modo foco' }));
+
+    await user.click(await screen.findByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
+
+    expect(
+      await screen.findByText(/Sin conexión: intento guardado localmente/i),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Salir de Foco' }));
+    await user.click(await screen.findByRole('button', { name: 'Sincronizar pendientes' }));
+
+    expect(apiClient.sincronizarIntentosPractica).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/Sincronizados 1 intentos pendientes/i)).toBeInTheDocument();
   });
 
   it('permite mover bloques, completar prácticos, aplicar anti-deuda y recalcular tras pausa', async () => {
@@ -950,7 +1068,8 @@ describe('estudIAmx Web Shell & Auth', () => {
       fecha_destino: '2026-12-15',
     });
 
-    await user.click(screen.getByRole('button', { name: 'Marcar completado' }));
+    const completarButtons = screen.getAllByRole('button', { name: 'Marcar completado' });
+    await user.click(completarButtons[0]);
     expect(apiClient.completarBloque).toHaveBeenCalledWith('valid-token', 'b-practico', {
       duracion_real_minutos: 40,
     });

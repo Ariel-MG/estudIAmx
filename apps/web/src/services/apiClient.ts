@@ -26,6 +26,17 @@ import {
   SesionLibrePayload,
   SesionLibreResponse,
 } from '../types/plan';
+import {
+  CerrarPracticaResponse,
+  FichaTemaResponse,
+  IniciarPracticaPayload,
+  IniciarPracticaResponse,
+  RegistrarIntentoPayload,
+  RegistrarIntentoResponse,
+  ReportarReactivoResponse,
+  SincronizarIntentoItem,
+  SincronizarIntentosResponse,
+} from '../types/practica';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 
@@ -284,6 +295,77 @@ export function createApiClient(
         `/api/v1/puntos-control/${encodeURIComponent(puntoControlId)}/resolver`,
         accessToken,
         { decision },
+      );
+    },
+
+    getFichaTema(accessToken: string, temaId: string): Promise<FichaTemaResponse> {
+      return authorizedRequest<FichaTemaResponse>(
+        'GET',
+        `/api/v1/temas/${encodeURIComponent(temaId)}/ficha`,
+        accessToken,
+      );
+    },
+
+    iniciarPractica(
+      accessToken: string,
+      payload: IniciarPracticaPayload,
+    ): Promise<IniciarPracticaResponse> {
+      return authorizedRequest<IniciarPracticaResponse>(
+        'POST',
+        '/api/v1/practica/iniciar',
+        accessToken,
+        payload,
+      );
+    },
+
+    registrarIntentoPractica(
+      accessToken: string,
+      sesionId: string,
+      payload: RegistrarIntentoPayload,
+    ): Promise<RegistrarIntentoResponse> {
+      return authorizedRequest<RegistrarIntentoResponse>(
+        'POST',
+        `/api/v1/practica/${encodeURIComponent(sesionId)}/intentos`,
+        accessToken,
+        payload,
+      );
+    },
+
+    sincronizarIntentosPractica(
+      accessToken: string,
+      intentos: SincronizarIntentoItem[],
+    ): Promise<SincronizarIntentosResponse> {
+      return authorizedRequest<SincronizarIntentosResponse>(
+        'POST',
+        '/api/v1/practica/sincronizar',
+        accessToken,
+        { intentos },
+      );
+    },
+
+    cerrarPractica(
+      accessToken: string,
+      sesionId: string,
+      completada: boolean,
+    ): Promise<CerrarPracticaResponse> {
+      return authorizedRequest<CerrarPracticaResponse>(
+        'POST',
+        `/api/v1/practica/${encodeURIComponent(sesionId)}/cerrar`,
+        accessToken,
+        { completada },
+      );
+    },
+
+    reportarReactivo(
+      accessToken: string,
+      reactivoId: string,
+      motivo: string,
+    ): Promise<ReportarReactivoResponse> {
+      return authorizedRequest<ReportarReactivoResponse>(
+        'POST',
+        `/api/v1/reactivos/${encodeURIComponent(reactivoId)}/reportar`,
+        accessToken,
+        { motivo },
       );
     },
   };

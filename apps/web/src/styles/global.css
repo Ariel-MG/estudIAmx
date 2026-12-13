@@ -915,6 +915,20 @@ svg {
   border-top: 1px solid var(--divider);
 }
 
+/* Modo foco (DESIGN.md §4 y §6) */
+.shell-app.focus {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.shell-app.focus .rail,
+.shell-app.focus .master {
+  display: none;
+}
+
+.shell-app.focus .detail {
+  padding: var(--space-32);
+}
+
 /* Tablet (681px - 1023px): rail + un panel a la vez + botón Lista/Atrás */
 @media (max-width: 1023px) {
   .shell-app {

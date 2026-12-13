@@ -15,6 +15,7 @@ interface PlanEstudioViewProps {
   accessToken: string;
   apiClient: ApiClient;
   onOpenEntrevista?: () => void;
+  onStartPractica?: (launch: { temaId: string; bloqueId?: string | null }) => void;
 }
 
 const DIAS_SEMANA = [
@@ -66,6 +67,7 @@ interface BlockCardProps {
   onToggleMove: (id: string) => void;
   onMoveToDay: (bloqueId: string, diaSemana: number, fechaDestino: string) => void;
   onComplete: (bloque: BloqueEstudio) => void;
+  onStartPractica?: (launch: { temaId: string; bloqueId?: string | null }) => void;
 }
 
 function BlockCard({
@@ -76,6 +78,7 @@ function BlockCard({
   onToggleMove,
   onMoveToDay,
   onComplete,
+  onStartPractica,
 }: BlockCardProps) {
   const estadoInfo = ESTADO_BLOQUE_MAP[bloque.estado];
   const isMoving = movingId === bloque.id;
@@ -98,6 +101,16 @@ function BlockCard({
 
       {bloque.estado === 'planeado' && (
         <div className="block-actions">
+          {bloque.tema_id && onStartPractica && (
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy}
+              onClick={() => onStartPractica({ temaId: bloque.tema_id!, bloqueId: bloque.id })}
+            >
+              Practicar en Foco
+            </button>
+          )}
           <button
             type="button"
             className="btn"
@@ -109,7 +122,7 @@ function BlockCard({
           </button>
           <button
             type="button"
-            className="btn primary"
+            className={`btn${bloque.tema_id && onStartPractica ? '' : ' primary'}`}
             disabled={busy}
             onClick={() => onComplete(bloque)}
           >
@@ -154,6 +167,7 @@ export function PlanEstudioView({
   accessToken,
   apiClient,
   onOpenEntrevista,
+  onStartPractica,
 }: PlanEstudioViewProps) {
   const [data, setData] = useState<PlanCalendarioResponse | null>(null);
   const [objetivos, setObjetivos] = useState<ObjetivoAdmisionItem[]>([]);
@@ -630,6 +644,7 @@ export function PlanEstudioView({
                       onToggleMove={(id) => setMovingId((prev) => (prev === id ? null : id))}
                       onMoveToDay={(id, dia, fecha) => void handleMoveToDay(id, dia, fecha)}
                       onComplete={(bloque) => void handleCompleteBlock(bloque)}
+                      onStartPractica={onStartPractica}
                     />
                   ))}
                 </div>

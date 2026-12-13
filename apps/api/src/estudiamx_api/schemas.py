@@ -472,3 +472,118 @@ class ResolverPuntoControlResponse(BaseModel):
     punto_control: PuntoControlOut
     plan: PlanEstudioOut | None = None
     calendario: CalendarioSemanalOut | None = None
+
+
+# ---------------------------------------------------------------------------
+# Ticket 09: Modo foco de Práctica, Ficha de concepto y cuarentena
+# ---------------------------------------------------------------------------
+class FichaConceptoOut(BaseModel):
+    id: UUID
+    tema_id: UUID
+    tema_nombre: str
+    titulo: str
+    idea_central: str
+    desarrollo_md: str
+    formula_latex: str | None = None
+    ejemplo_resuelto_md: str
+    error_tipico: str
+    palabras_aprox: int
+
+
+class IniciarPracticaRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tema_id: UUID
+    bloque_id: UUID | None = None
+    limite: int = Field(default=6, ge=1, le=20)
+
+
+class ReactivoPracticaOut(BaseModel):
+    id: UUID
+    tema_id: UUID
+    examen_referencia_nombre: str
+    estilo_etiqueta: str
+    num_incisos: int
+    tiempo_objetivo_seg: int
+    enunciado_md: str
+    estimulo_tipo: str
+    estimulo_contenido: str | None = None
+    opciones: list[OpcionDiagnosticoOut]
+
+
+class IniciarPracticaResponse(BaseModel):
+    practica_sesion_id: UUID
+    tema_id: UUID
+    tema_nombre: str
+    bloque_id: UUID | None = None
+    ficha_disponible: bool
+    reactivos: list[ReactivoPracticaOut]
+
+
+class IntentoPracticaRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    client_intento_id: UUID
+    reactivo_id: UUID
+    opcion_elegida: str = Field(min_length=1, max_length=2)
+    tiempo_activo_seg: int = Field(default=0, ge=0, le=3600)
+
+
+class IntentoPracticaResponse(BaseModel):
+    intento_id: UUID
+    client_intento_id: UUID
+    ya_registrado: bool
+    es_correcto: bool
+    atasco_tiempo: bool
+    respuesta_correcta: str
+    explicacion_elegida_md: str
+    explicacion_correcta_md: str
+    desarrollo_paso_a_paso_md: str
+    dominio_tema_actualizado: float
+
+
+class IntentoSincronizacionItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    practica_sesion_id: UUID | None = None
+    client_intento_id: UUID
+    reactivo_id: UUID
+    opcion_elegida: str = Field(min_length=1, max_length=2)
+    tiempo_activo_seg: int = Field(default=0, ge=0, le=3600)
+
+
+class SincronizarIntentosRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    intentos: list[IntentoSincronizacionItem] = Field(min_length=1, max_length=100)
+
+
+class SincronizarIntentosResponse(BaseModel):
+    sincronizados: int
+    duplicados_omitidos: int
+    resultados: list[IntentoPracticaResponse]
+
+
+class CerrarPracticaRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    completada: bool = True
+
+
+class CerrarPracticaResponse(BaseModel):
+    practica_sesion_id: UUID
+    estado: Literal["completada", "cerrada_parcial"]
+    intentos_guardados: int
+    bloque_completado: bool = False
+
+
+class ReportarReactivoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    motivo: str = Field(min_length=3, max_length=500)
+
+
+class ReportarReactivoResponse(BaseModel):
+    reporte_id: UUID
+    reactivo_id: UUID
+    estado_reactivo: Literal["cuarentena"] = "cuarentena"

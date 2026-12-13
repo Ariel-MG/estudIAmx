@@ -25,6 +25,17 @@ import {
   SesionLibrePayload,
   SesionLibreResponse,
 } from './plan';
+import {
+  CerrarPracticaResponse,
+  FichaTemaResponse,
+  IniciarPracticaPayload,
+  IniciarPracticaResponse,
+  RegistrarIntentoPayload,
+  RegistrarIntentoResponse,
+  ReportarReactivoResponse,
+  SincronizarIntentoItem,
+  SincronizarIntentosResponse,
+} from './practica';
 
 export type TemaPreferido = 'claro' | 'oscuro';
 
@@ -118,4 +129,28 @@ export interface ApiClient {
     puntoControlId: string,
     decision: DecisionPuntoControl,
   ): Promise<PlanCalendarioResponse>;
+  getFichaTema(accessToken: string, temaId: string): Promise<FichaTemaResponse>;
+  iniciarPractica(
+    accessToken: string,
+    payload: IniciarPracticaPayload,
+  ): Promise<IniciarPracticaResponse>;
+  registrarIntentoPractica(
+    accessToken: string,
+    sesionId: string,
+    payload: RegistrarIntentoPayload,
+  ): Promise<RegistrarIntentoResponse>;
+  sincronizarIntentosPractica(
+    accessToken: string,
+    intentos: SincronizarIntentoItem[],
+  ): Promise<SincronizarIntentosResponse>;
+  cerrarPractica(
+    accessToken: string,
+    sesionId: string,
+    completada: boolean,
+  ): Promise<CerrarPracticaResponse>;
+  reportarReactivo(
+    accessToken: string,
+    reactivoId: string,
+    motivo: string,
+  ): Promise<ReportarReactivoResponse>;
 }

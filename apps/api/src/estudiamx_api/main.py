@@ -25,6 +25,8 @@ from estudiamx_api.schemas import (
     AspiranteUpdate,
     CalendarioSemanalOut,
     CarreraOut,
+    CerrarPracticaRequest,
+    CerrarPracticaResponse,
     CompletarBloqueRequest,
     CompletarBloqueResponse,
     CompletarDiagnosticoRequest,
@@ -35,19 +37,28 @@ from estudiamx_api.schemas import (
     EntrevistaUpsertRequest,
     ExamenDetalleOut,
     FechaReferenciaRequest,
+    FichaConceptoOut,
     HealthResponse,
     IniciarDiagnosticoResponse,
+    IniciarPracticaRequest,
+    IniciarPracticaResponse,
     InstitucionOut,
+    IntentoPracticaRequest,
+    IntentoPracticaResponse,
     MateriaTaxonomiaOut,
     MoverBloqueRequest,
     PlanConCalendarioResponse,
     PresentarObjetivoResponse,
     PuntoControlOut,
     RecalcularPausaResponse,
+    ReportarReactivoRequest,
+    ReportarReactivoResponse,
     ResolverPuntoControlRequest,
     ResolverPuntoControlResponse,
     SesionLibreRequest,
     SesionLibreResponse,
+    SincronizarIntentosRequest,
+    SincronizarIntentosResponse,
 )
 
 
@@ -486,6 +497,116 @@ def create_app(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Punto de control no encontrado.",
+            )
+        return res
+
+    # -----------------------------------------------------------------------
+    # Ticket 09: Modo foco de Práctica, Ficha de concepto y cuarentena
+    # -----------------------------------------------------------------------
+    @app.get(
+        "/api/v1/temas/{tema_id}/ficha",
+        response_model=FichaConceptoOut,
+        tags=["practica"],
+    )
+    def get_ficha_tema(
+        tema_id: UUID,
+        _claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> FichaConceptoOut:
+        ficha = repo.get_ficha_tema(tema_id)
+        if ficha is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Ficha de concepto no encontrada para este Tema.",
+            )
+        return ficha
+
+    @app.post(
+        "/api/v1/practica/iniciar",
+        response_model=IniciarPracticaResponse,
+        tags=["practica"],
+    )
+    def iniciar_practica(
+        payload: IniciarPracticaRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> IniciarPracticaResponse:
+        res = repo.iniciar_practica(claims.sub, payload)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Tema no encontrado o sin reactivos publicados disponibles.",
+            )
+        return res
+
+    @app.post(
+        "/api/v1/practica/{practica_sesion_id}/intentos",
+        response_model=IntentoPracticaResponse,
+        tags=["practica"],
+    )
+    def registrar_intento_practica(
+        practica_sesion_id: UUID,
+        payload: IntentoPracticaRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> IntentoPracticaResponse:
+        res = repo.registrar_intento_practica(claims.sub, practica_sesion_id, payload)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Sesión de práctica o Reactivo no encontrado.",
+            )
+        return res
+
+    @app.post(
+        "/api/v1/practica/sincronizar",
+        response_model=SincronizarIntentosResponse,
+        tags=["practica"],
+    )
+    def sincronizar_intentos_practica(
+        payload: SincronizarIntentosRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> SincronizarIntentosResponse:
+        return repo.sincronizar_intentos_practica(claims.sub, payload)
+
+    @app.post(
+        "/api/v1/practica/{practica_sesion_id}/cerrar",
+        response_model=CerrarPracticaResponse,
+        tags=["practica"],
+    )
+    def cerrar_practica(
+        practica_sesion_id: UUID,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+        payload: CerrarPracticaRequest | None = None,
+    ) -> CerrarPracticaResponse:
+        res = repo.cerrar_practica(
+            claims.sub, practica_sesion_id, payload or CerrarPracticaRequest()
+        )
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Sesión de práctica no encontrada.",
+            )
+        return res
+
+    @app.post(
+        "/api/v1/reactivos/{reactivo_id}/reportar",
+        response_model=ReportarReactivoResponse,
+        tags=["practica"],
+    )
+    def reportar_reactivo(
+        reactivo_id: UUID,
+        payload: ReportarReactivoRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> ReportarReactivoResponse:
+        res = repo.reportar_reactivo(claims.sub, reactivo_id, payload)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Reactivo no encontrado.",
             )
         return res
 

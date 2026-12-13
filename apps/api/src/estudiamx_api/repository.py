@@ -16,6 +16,7 @@ from estudiamx_api.planner import (
     TemaPlanInput,
     generar_plan_y_calendario,
 )
+from estudiamx_api.practica_ops import PostgresPracticaOpsMixin
 from estudiamx_api.schemas import (
     AntiDeudaResponse,
     AreaDivisionOut,
@@ -25,6 +26,8 @@ from estudiamx_api.schemas import (
     BloqueEstudioOut,
     CalendarioSemanalOut,
     CarreraOut,
+    CerrarPracticaRequest,
+    CerrarPracticaResponse,
     CompletarBloqueRequest,
     CompletarBloqueResponse,
     CompletarDiagnosticoRequest,
@@ -38,8 +41,13 @@ from estudiamx_api.schemas import (
     EntrevistaUpsertRequest,
     ExamenDetalleOut,
     FasePlanOut,
+    FichaConceptoOut,
     IniciarDiagnosticoResponse,
+    IniciarPracticaRequest,
+    IniciarPracticaResponse,
     InstitucionOut,
+    IntentoPracticaRequest,
+    IntentoPracticaResponse,
     MateriaTaxonomiaOut,
     MoverBloqueRequest,
     ObjetivoAdmisionOut,
@@ -49,12 +57,16 @@ from estudiamx_api.schemas import (
     PuntoControlOut,
     RecalcularPausaResponse,
     RepartoObjetivosOut,
+    ReportarReactivoRequest,
+    ReportarReactivoResponse,
     ResolverPuntoControlRequest,
     ResolverPuntoControlResponse,
     SeccionMateriaOut,
     SeccionTeoricaOut,
     SesionLibreRequest,
     SesionLibreResponse,
+    SincronizarIntentosRequest,
+    SincronizarIntentosResponse,
     TemaTaxonomiaOut,
 )
 from estudiamx_api.study_ops import PostgresStudyOpsMixin
@@ -153,6 +165,39 @@ class AspiranteRepository(Protocol):
         punto_control_id: UUID,
         req: ResolverPuntoControlRequest,
     ) -> ResolverPuntoControlResponse | None: ...
+
+    def get_ficha_tema(self, tema_id: UUID) -> FichaConceptoOut | None: ...
+
+    def iniciar_practica(
+        self, aspirante_id: UUID, req: IniciarPracticaRequest
+    ) -> IniciarPracticaResponse | None: ...
+
+    def registrar_intento_practica(
+        self,
+        aspirante_id: UUID,
+        practica_sesion_id: UUID,
+        req: IntentoPracticaRequest,
+    ) -> IntentoPracticaResponse | None: ...
+
+    def sincronizar_intentos_practica(
+        self,
+        aspirante_id: UUID,
+        req: SincronizarIntentosRequest,
+    ) -> SincronizarIntentosResponse: ...
+
+    def cerrar_practica(
+        self,
+        aspirante_id: UUID,
+        practica_sesion_id: UUID,
+        req: CerrarPracticaRequest,
+    ) -> CerrarPracticaResponse | None: ...
+
+    def reportar_reactivo(
+        self,
+        aspirante_id: UUID,
+        reactivo_id: UUID,
+        req: ReportarReactivoRequest,
+    ) -> ReportarReactivoResponse | None: ...
 
     def close(self) -> None: ...
 
@@ -318,11 +363,50 @@ class InMemoryAspiranteRepository:
     ) -> ResolverPuntoControlResponse | None:
         return None
 
+    def get_ficha_tema(self, _tema_id: UUID) -> FichaConceptoOut | None:
+        return None
+
+    def iniciar_practica(
+        self, _aspirante_id: UUID, _req: IniciarPracticaRequest
+    ) -> IniciarPracticaResponse | None:
+        return None
+
+    def registrar_intento_practica(
+        self,
+        _aspirante_id: UUID,
+        _practica_sesion_id: UUID,
+        _req: IntentoPracticaRequest,
+    ) -> IntentoPracticaResponse | None:
+        return None
+
+    def sincronizar_intentos_practica(
+        self,
+        _aspirante_id: UUID,
+        _req: SincronizarIntentosRequest,
+    ) -> SincronizarIntentosResponse:
+        return SincronizarIntentosResponse(sincronizados=0, duplicados_omitidos=0, resultados=[])
+
+    def cerrar_practica(
+        self,
+        _aspirante_id: UUID,
+        _practica_sesion_id: UUID,
+        _req: CerrarPracticaRequest,
+    ) -> CerrarPracticaResponse | None:
+        return None
+
+    def reportar_reactivo(
+        self,
+        _aspirante_id: UUID,
+        _reactivo_id: UUID,
+        _req: ReportarReactivoRequest,
+    ) -> ReportarReactivoResponse | None:
+        return None
+
     def close(self) -> None:
         return None
 
 
-class PostgresAspiranteRepository(PostgresStudyOpsMixin):
+class PostgresAspiranteRepository(PostgresStudyOpsMixin, PostgresPracticaOpsMixin):
     """Repositorio PostgreSQL/Supabase para pilot_whitelist, aspirantes y catálogo académico."""
 
     def __init__(

@@ -219,4 +219,40 @@ describe('createApiClient', () => {
       }),
     );
   });
+
+  it('calls practica focus, ficha, sync and quarantine endpoints with Bearer token', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    const client = createApiClient('http://localhost:8000', fetchMock);
+    await client.getFichaTema('tok', 'tema-1');
+    await client.iniciarPractica('tok', { tema_id: 'tema-1', bloque_id: 'b-1' });
+    await client.registrarIntentoPractica('tok', 'ps-1', {
+      client_intento_id: 'ci-1',
+      reactivo_id: 'r-1',
+      opcion_elegida: 'B',
+      tiempo_activo_seg: 20,
+    });
+    await client.sincronizarIntentosPractica('tok', [
+      {
+        practica_sesion_id: 'ps-1',
+        client_intento_id: 'ci-1',
+        reactivo_id: 'r-1',
+        opcion_elegida: 'B',
+        tiempo_activo_seg: 20,
+      },
+    ]);
+    await client.cerrarPractica('tok', 'ps-1', true);
+    await client.reportarReactivo('tok', 'r-1', 'Falta signo');
+
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:8000/api/v1/reactivos/r-1/reportar',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ motivo: 'Falta signo' }),
+      }),
+    );
+  });
 });

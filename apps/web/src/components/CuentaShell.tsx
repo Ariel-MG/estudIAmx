@@ -53,6 +53,9 @@ export function CuentaShell({
   } | null>(null);
 
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const masterRef = useRef<HTMLElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const [focusMainPending, setFocusMainPending] = useState(false);
 
   const activeDest =
     DESTINATIONS.find((dest) => dest.id === activeDestId) ?? DESTINATIONS[0];
@@ -70,6 +73,21 @@ export function CuentaShell({
     }
   }, [showMaster, restoreFocusPending, selectedItem.id]);
 
+  useEffect(() => {
+    document.title = `${selectedItem.title} · estudIAmx`;
+  }, [selectedItem.title]);
+
+  // En vista compacta el maestro se oculta al elegir una fila: el foco no debe
+  // quedar en un elemento desaparecido, así que pasa al contenido principal.
+  useEffect(() => {
+    if (!focusMainPending) return;
+    setFocusMainPending(false);
+    const master = masterRef.current;
+    if (master && window.getComputedStyle(master).display === 'none') {
+      mainRef.current?.focus();
+    }
+  }, [focusMainPending]);
+
   function handleSelectDestination(destId: DestinationId) {
     setActiveDestId(destId);
     setShowMaster(false);
@@ -81,6 +99,7 @@ export function CuentaShell({
       [activeDest.id]: itemId,
     }));
     setShowMaster(false);
+    setFocusMainPending(true);
   }
 
   function handleCompactBack() {
@@ -149,7 +168,7 @@ export function CuentaShell({
         </div>
       </aside>
 
-      <section className="master" aria-label={`Lista de ${activeDest.label}`}>
+      <section ref={masterRef} className="master" aria-label={`Lista de ${activeDest.label}`}>
         <div className="master-header">
           <h2>{activeDest.heading}</h2>
           <p className="caption">{activeDest.description}</p>
@@ -183,7 +202,7 @@ export function CuentaShell({
         </ul>
       </section>
 
-      <main id="main-detail" className="detail" tabIndex={-1}>
+      <main id="main-detail" ref={mainRef} className="detail" tabIndex={-1}>
         <div className="detail-inner">
           <div className="detail-header">
             <div className="detail-topbar">

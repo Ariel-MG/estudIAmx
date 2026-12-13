@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import tokensCss from './styles/tokens.css?raw';
+import globalCss from './styles/global.css?raw';
+import mainTsx from './main.tsx?raw';
+import indexHtml from '../index.html?raw';
+
+function themeTokens(selector: string): Record<string, string> {
+  const block = tokensCss.match(new RegExp(`${selector.replace(/[[\]"]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  const out: Record<string, string> = {};
+  for (const m of block.matchAll(/--([\w-]+):\s*(#[0-9A-Fa-f]{6})/g)) out[m[1]] = m[2];
+  return out;
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const themes = {
+  claro: themeTokens(':root, [data-theme="claro"]'),
+  oscuro: themeTokens('[data-theme="oscuro"]'),
+};
+
+describe('contraste de tokens (DESIGN.md §3)', () => {
+  for (const [name, t] of Object.entries(themes)) {
+    describe(`tema ${name}`, () => {
+      const textPairs: Array<[string, string]> = [
+        ['ink', 'paper'], ['ink', 'sheet'], ['muted', 'paper'], ['muted', 'sheet'],
+        ['accent', 'paper'], ['accent', 'sheet'], ['accent', 'accent-soft'],
+        ['ink', 'accent-soft'], ['success', 'success-soft'], ['success', 'sheet'],
+        ['ochre', 'ochre-soft'], ['ochre', 'sheet'], ['ochre', 'paper'],
+        ['paper', 'accent'], ['paper', 'accent-hover'], ['paper', 'accent-pressed'],
+      ];
+      for (const [fg, bg] of textPairs) {
+        it(`texto ${fg} sobre ${bg} >= 4.5:1`, () => {
+          expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(4.5);
+        });
+      }
+      for (const bg of ['paper', 'sheet']) {
+        it(`borde de control sobre ${bg} >= 3:1`, () => {
+          expect(contrast(t.border, t[bg])).toBeGreaterThanOrEqual(3);
+        });
+        it(`foco (accent) sobre ${bg} >= 3:1`, () => {
+          expect(contrast(t.accent, t[bg])).toBeGreaterThanOrEqual(3);
+        });
+      }
+    });
+  }
+});
+
+describe('consistencia con DESIGN.md', () => {
+  it('no hay bordes ni sombras de acento laterales en tarjetas', () => {
+    const offenders = globalCss
+      .split('\n')
+      .map((l, i) => [i + 1, l] as const)
+      .filter(([, l]) =>
+        /border-(left|inline-start)\s*:\s*[^0]/.test(l) ||
+        /box-shadow\s*:\s*(inset\s+)?-?\d+px\s+0/.test(l),
+      );
+    expect(offenders).toEqual([]);
+  });
+
+  it('sirve Newsreader, Inter y Noto Serif Medium', () => {
+    expect(mainTsx).toMatch(/newsreader\/400\.css/);
+    expect(mainTsx).toMatch(/newsreader\/500\.css/);
+    expect(mainTsx).toMatch(/inter\/400\.css/);
+    expect(mainTsx).toMatch(/inter\/600\.css/);
+    expect(mainTsx).toMatch(/noto-serif\/500\.css/);
+    expect(tokensCss).toMatch(/--font-display:\s*Newsreader/);
+    expect(tokensCss).toMatch(/--font-ui:\s*Inter/);
+  });
+
+  it('no usa rojo para alertas ni colores hex fuera de tokens', () => {
+    expect(globalCss).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
+    expect(globalCss).not.toMatch(/\bred\b/i);
+  });
+
+  it('define foco visible y respeta prefers-reduced-motion', () => {
+    expect(globalCss).toMatch(/:focus-visible/);
+    expect(globalCss).toMatch(/prefers-reduced-motion:\s*reduce/);
+  });
+
+  it('nunca elimina el outline sin sustituto', () => {
+    const bad = globalCss.match(/outline\s*:\s*(none|0)\s*;/g) ?? [];
+    expect(bad).toEqual([]);
+  });
+
+  it('permite zoom: viewport sin user-scalable=no ni maximum-scale', () => {
+    expect(indexHtml).not.toMatch(/user-scalable\s*=\s*no|maximum-scale/);
+  });
+
+  it('el shell no impone alto mínimo que rompa landscape corto', () => {
+    expect(globalCss).not.toMatch(/min-height:\s*600px/);
+  });
+});

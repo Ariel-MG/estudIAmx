@@ -381,6 +381,266 @@ function createMockApiClient(overrides: Partial<ApiClient> = {}): ApiClient {
         bloques: [],
       },
     })),
+    moverBloque: vi.fn(async (_token, _bloqueId, payload) => ({
+      id: 'cal-1',
+      semana_inicio: '2026-12-14',
+      resumen_ajuste: null,
+      bloques: [
+        {
+          id: 'b-practico',
+          fecha: payload.fecha_destino,
+          dia_semana: payload.dia_semana_destino,
+          orden: 0,
+          tipo: 'componente_practico' as const,
+          protegido: true,
+          duracion_minutos: 40,
+          estado: 'planeado' as const,
+          objetivo_id: null,
+          materia_id: null,
+          tema_id: null,
+          componente_practico_id: 'cp-1',
+          titulo: 'Taller práctico de dibujo',
+          subtitulo: 'Dibujo protegido en papel',
+        },
+      ],
+    })),
+    completarBloque: vi.fn(async (_token, bloqueId) => ({
+      bloque: {
+        id: bloqueId,
+        fecha: '2026-12-14',
+        dia_semana: 0,
+        orden: 0,
+        tipo: 'componente_practico' as const,
+        protegido: true,
+        duracion_minutos: 40,
+        estado: 'completado' as const,
+        objetivo_id: null,
+        materia_id: null,
+        tema_id: null,
+        componente_practico_id: 'cp-1',
+        titulo: 'Taller práctico de dibujo',
+        subtitulo: 'Dibujo protegido en papel',
+      },
+      sesion: { id: 'ses-1', duracion_real_minutos: 40, tipo: 'componente_practico' },
+    })),
+    registrarSesionLibre: vi.fn(async () => ({
+      sesion: { id: 'ses-2', duracion_real_minutos: 25, tipo: 'libre' },
+      bloque_coincidente_sugerido: {
+        id: 'b-teoria',
+        fecha: '2026-12-14',
+        dia_semana: 0,
+        orden: 1,
+        tipo: 'practica_tema' as const,
+        protegido: false,
+        duracion_minutos: 25,
+        estado: 'planeado' as const,
+        objetivo_id: null,
+        materia_id: 'mat-mat',
+        tema_id: 'tema-arit',
+        componente_practico_id: null,
+        titulo: 'Práctica: Aritmética básica',
+        subtitulo: 'Matemáticas · Hueco corto',
+      },
+      bloque_marcado: null,
+    })),
+    aplicarAntiDeuda: vi.fn(async () => ({
+      bloques_omitidos: 1,
+      pausa_larga_detectada: true,
+      dias_sin_actividad: 8,
+      calendario: {
+        id: 'cal-1',
+        semana_inicio: '2026-12-14',
+        resumen_ajuste: null,
+        bloques: [
+          {
+            id: 'b-omitido',
+            fecha: '2026-12-14',
+            dia_semana: 0,
+            orden: 0,
+            tipo: 'tema_nuevo' as const,
+            protegido: false,
+            duracion_minutos: 60,
+            estado: 'omitido' as const,
+            objetivo_id: null,
+            materia_id: 'mat-mat',
+            tema_id: 'tema-arit',
+            componente_practico_id: null,
+            titulo: 'Tema omitido sin deuda',
+            subtitulo: null,
+          },
+        ],
+      },
+    })),
+    recalcularTrasPausa: vi.fn(async () => ({
+      plan: {
+        id: 'plan-1',
+        estado: 'preliminar' as const,
+        fecha_inicio: '2026-12-22',
+        fecha_primer_examen: '2027-06-15',
+        horizonte_tipo: 'largo' as const,
+        fases: [],
+        reparto_objetivos: {
+          porcentaje_principal: 75,
+          porcentaje_secundario: 25,
+          materias_compartidas: [],
+        },
+      },
+      calendario: {
+        id: 'cal-3',
+        semana_inicio: '2026-12-22',
+        resumen_ajuste: 'Arranque ligero de 2 días tras pausa.',
+        bloques: [],
+      },
+    })),
+    presentarObjetivo: vi.fn(async () => ({
+      plan: {
+        id: 'plan-1',
+        estado: 'preliminar' as const,
+        fecha_inicio: '2026-12-14',
+        fecha_primer_examen: '2027-06-15',
+        horizonte_tipo: 'largo' as const,
+        fases: [],
+        reparto_objetivos: {
+          porcentaje_principal: 100,
+          porcentaje_secundario: 0,
+          materias_compartidas: [],
+        },
+      },
+      calendario: {
+        id: 'cal-4',
+        semana_inicio: '2026-12-14',
+        resumen_ajuste: null,
+        bloques: [],
+      },
+      objetivos: [],
+    })),
+    getDiagnosticoResumen: vi.fn(async () => ({
+      materias: [
+        {
+          materia_id: 'mat-mat',
+          materia_nombre: 'Matemáticas',
+          examenes_que_la_comparten: ['UNAM Área 4', 'UAM División CAD'],
+          estado: 'pendiente' as const,
+          reactivos_disponibles: 2,
+          dominio_promedio: null,
+          ultimo_bloque_id: null,
+        },
+      ],
+      reportes_objetivos: [
+        {
+          objetivo_id: 'obj-1',
+          carrera_nombre: 'Diseño Industrial (UNAM)',
+          institucion_nombre: 'UNAM',
+          completo: true,
+          brecha_critica: true,
+          dominio_promedio: 0.25,
+          semanas_restantes: 10,
+          resumen_honesto: 'Brecha crítica detectada en Matemáticas.',
+          punto_control_sugerido_fecha: '2027-01-25',
+          punto_control: {
+            id: 'pc-1',
+            objetivo_id: 'obj-1',
+            fecha_programada: '2027-01-25',
+            estado: 'pendiente' as const,
+            decision: null,
+            resumen_evidencia: {},
+          },
+        },
+      ],
+      puntos_control: [],
+    })),
+    iniciarDiagnosticoMateria: vi.fn(async () => ({
+      diagnostico_bloque_id: 'db-1',
+      materia_id: 'mat-mat',
+      materia_nombre: 'Matemáticas',
+      reactivos: [
+        {
+          id: 'r-1',
+          tema_id: 'tema-arit',
+          tema_nombre: 'Aritmética básica',
+          examen_referencia_nombre: 'UNAM Área 4',
+          num_incisos: 4,
+          enunciado_md: '¿Cuánto es $2 + 3$?',
+          estimulo_tipo: 'ninguno' as const,
+          estimulo_contenido: null,
+          opciones: [
+            { clave: 'A', texto_md: '4' },
+            { clave: 'B', texto_md: '5' },
+            { clave: 'C', texto_md: '6' },
+            { clave: 'D', texto_md: '7' },
+          ],
+        },
+        {
+          id: 'r-2',
+          tema_id: 'tema-alg',
+          tema_nombre: 'Álgebra lineal',
+          examen_referencia_nombre: 'UNAM Área 4',
+          num_incisos: 4,
+          enunciado_md: 'Resuelve $x + 1 = 3$.',
+          estimulo_tipo: 'ninguno' as const,
+          estimulo_contenido: null,
+          opciones: [
+            { clave: 'A', texto_md: '1' },
+            { clave: 'B', texto_md: '2' },
+            { clave: 'C', texto_md: '3' },
+            { clave: 'D', texto_md: '4' },
+          ],
+        },
+      ],
+    })),
+    completarDiagnosticoBloque: vi.fn(async () => ({
+      diagnostico_bloque_id: 'db-1',
+      total: 2,
+      aciertos: 1,
+      saltados: 1,
+      tiempo_total_seg: 12,
+      resumen_temas: [
+        {
+          tema_id: 'tema-arit',
+          tema_nombre: 'Aritmética básica',
+          dominio_nuevo: 0.2,
+          aciertos: 0,
+          total: 1,
+        },
+        {
+          tema_id: 'tema-alg',
+          tema_nombre: 'Álgebra lineal',
+          dominio_nuevo: 0.85,
+          aciertos: 1,
+          total: 1,
+        },
+      ],
+      reporte_objetivo: null,
+    })),
+    crearPuntoControl: vi.fn(async (_token, payload) => ({
+      id: 'pc-new',
+      objetivo_id: payload.objetivo_id,
+      fecha_programada: payload.fecha_programada,
+      estado: 'pendiente' as const,
+      decision: null,
+      resumen_evidencia: {},
+    })),
+    resolverPuntoControl: vi.fn(async () => ({
+      plan: {
+        id: 'plan-1',
+        estado: 'preliminar' as const,
+        fecha_inicio: '2026-12-14',
+        fecha_primer_examen: '2027-06-15',
+        horizonte_tipo: 'largo' as const,
+        fases: [],
+        reparto_objetivos: {
+          porcentaje_principal: 75,
+          porcentaje_secundario: 25,
+          materias_compartidas: [],
+        },
+      },
+      calendario: {
+        id: 'cal-1',
+        semana_inicio: '2026-12-14',
+        resumen_ajuste: null,
+        bloques: [],
+      },
+    })),
     ...overrides,
   };
 }
@@ -668,5 +928,72 @@ describe('estudIAmx Web Shell & Auth', () => {
     );
     expect(cleaned).not.toContain('<script');
     expect(cleaned).not.toContain('onload');
+  });
+
+  it('permite mover bloques, completar prácticos, aplicar anti-deuda y recalcular tras pausa', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    expect(await screen.findByText('Taller práctico de dibujo')).toBeInTheDocument();
+
+    const moverButtons = screen.getAllByRole('button', { name: 'Mover' });
+    await user.click(moverButtons[0]);
+    await user.click(screen.getByRole('button', { name: 'Mar' }));
+    expect(apiClient.moverBloque).toHaveBeenCalledWith('valid-token', 'b-practico', {
+      dia_semana_destino: 1,
+      fecha_destino: '2026-12-15',
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Marcar completado' }));
+    expect(apiClient.completarBloque).toHaveBeenCalledWith('valid-token', 'b-practico', {
+      duracion_real_minutos: 40,
+    });
+    expect(await screen.findByText('Completado')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Actualizar semana' }));
+    expect(await screen.findByText(/Detectamos 8 días sin actividad/i)).toBeInTheDocument();
+    expect(screen.getByText('Omitido')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Recalcular tras pausa' }));
+    expect(apiClient.recalcularTrasPausa).toHaveBeenCalledTimes(1);
+  });
+
+  it('cursa Diagnóstico con "No la sé / Saltar" sin cronómetro visible y resuelve Punto de control', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar bloque' }));
+
+    expect(await screen.findByText('1 de 2')).toBeInTheDocument();
+    expect(screen.getByText('Diagnóstico sin cronómetro')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'No la sé / Saltar' }));
+    expect(await screen.findByText('2 de 2')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('button', { name: 'Finalizar bloque' }));
+
+    expect(await screen.findByRole('heading', { name: 'Resumen del mini-bloque' })).toBeInTheDocument();
+    expect(screen.getByText(/Aciertos: 1 \/ 2 · Saltados: 1/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Reasignar horas' }));
+    expect(apiClient.resolverPuntoControl).toHaveBeenCalledWith(
+      'valid-token',
+      'pc-1',
+      'reasignar_horas',
+    );
   });
 });

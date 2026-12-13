@@ -6,8 +6,26 @@ import {
   InstitucionCatalogo,
   MateriaTaxonomiaCatalogo,
 } from '../types/catalogo';
+import {
+  CompletarDiagnosticoResponse,
+  DecisionPuntoControl,
+  DiagnosticoRespuestaInput,
+  DiagnosticoResumenResponse,
+  IniciarDiagnosticoResponse,
+  PuntoControlItem,
+} from '../types/diagnostico';
 import { EntrevistaResponse, EntrevistaUpdatePayload } from '../types/entrevista';
-import { PlanCalendarioResponse } from '../types/plan';
+import {
+  AplicarAntiDeudaResponse,
+  CalendarioSemanal,
+  CompletarBloquePayload,
+  CompletarBloqueResponse,
+  MoverBloquePayload,
+  PlanCalendarioResponse,
+  PresentarObjetivoResponse,
+  SesionLibrePayload,
+  SesionLibreResponse,
+} from '../types/plan';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 
@@ -134,6 +152,138 @@ export function createApiClient(
         'POST',
         '/api/v1/plan/regenerar',
         accessToken,
+      );
+    },
+
+    moverBloque(
+      accessToken: string,
+      bloqueId: string,
+      payload: MoverBloquePayload,
+    ): Promise<CalendarioSemanal> {
+      return authorizedRequest<CalendarioSemanal>(
+        'POST',
+        `/api/v1/calendario/bloques/${encodeURIComponent(bloqueId)}/mover`,
+        accessToken,
+        payload,
+      );
+    },
+
+    completarBloque(
+      accessToken: string,
+      bloqueId: string,
+      payload: CompletarBloquePayload,
+    ): Promise<CompletarBloqueResponse> {
+      return authorizedRequest<CompletarBloqueResponse>(
+        'POST',
+        `/api/v1/calendario/bloques/${encodeURIComponent(bloqueId)}/completar`,
+        accessToken,
+        payload,
+      );
+    },
+
+    registrarSesionLibre(
+      accessToken: string,
+      payload: SesionLibrePayload,
+    ): Promise<SesionLibreResponse> {
+      return authorizedRequest<SesionLibreResponse>(
+        'POST',
+        '/api/v1/sesiones/libres',
+        accessToken,
+        payload,
+      );
+    },
+
+    aplicarAntiDeuda(
+      accessToken: string,
+      fechaReferencia?: string,
+    ): Promise<AplicarAntiDeudaResponse> {
+      return authorizedRequest<AplicarAntiDeudaResponse>(
+        'POST',
+        '/api/v1/calendario/aplicar-anti-deuda',
+        accessToken,
+        fechaReferencia ? { fecha_referencia: fechaReferencia } : {},
+      );
+    },
+
+    recalcularTrasPausa(
+      accessToken: string,
+      fechaReferencia?: string,
+    ): Promise<PlanCalendarioResponse> {
+      return authorizedRequest<PlanCalendarioResponse>(
+        'POST',
+        '/api/v1/calendario/recalcular-tras-pausa',
+        accessToken,
+        fechaReferencia ? { fecha_referencia: fechaReferencia } : {},
+      );
+    },
+
+    presentarObjetivo(
+      accessToken: string,
+      objetivoId: string,
+    ): Promise<PresentarObjetivoResponse> {
+      return authorizedRequest<PresentarObjetivoResponse>(
+        'POST',
+        `/api/v1/objetivos/${encodeURIComponent(objetivoId)}/presentar`,
+        accessToken,
+        {},
+      );
+    },
+
+    getDiagnosticoResumen(accessToken: string): Promise<DiagnosticoResumenResponse> {
+      return authorizedRequest<DiagnosticoResumenResponse>(
+        'GET',
+        '/api/v1/diagnostico/resumen',
+        accessToken,
+      );
+    },
+
+    iniciarDiagnosticoMateria(
+      accessToken: string,
+      materiaId: string,
+    ): Promise<IniciarDiagnosticoResponse> {
+      return authorizedRequest<IniciarDiagnosticoResponse>(
+        'POST',
+        `/api/v1/diagnostico/materias/${encodeURIComponent(materiaId)}/iniciar`,
+        accessToken,
+        {},
+      );
+    },
+
+    completarDiagnosticoBloque(
+      accessToken: string,
+      bloqueId: string,
+      respuestas: DiagnosticoRespuestaInput[],
+    ): Promise<CompletarDiagnosticoResponse> {
+      return authorizedRequest<CompletarDiagnosticoResponse>(
+        'POST',
+        `/api/v1/diagnostico/bloques/${encodeURIComponent(bloqueId)}/completar`,
+        accessToken,
+        { respuestas },
+      );
+    },
+
+    crearPuntoControl(
+      accessToken: string,
+      payload: { objetivo_id: string; fecha_programada: string },
+    ): Promise<PuntoControlItem> {
+      return authorizedRequest<PuntoControlItem>(
+        'POST',
+        '/api/v1/puntos-control',
+        accessToken,
+        payload,
+      );
+    },
+
+    resolverPuntoControl(
+      accessToken: string,
+      puntoControlId: string,
+      decision: DecisionPuntoControl,
+    ): Promise<PlanCalendarioResponse> {
+      return authorizedRequest<PlanCalendarioResponse>(
+        'POST',
+        `/api/v1/puntos-control/${encodeURIComponent(puntoControlId)}/resolver`,
+        accessToken,
+        { decision },
       );
     },
   };

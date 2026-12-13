@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -270,3 +270,205 @@ class CalendarioSemanalOut(BaseModel):
 class PlanConCalendarioResponse(BaseModel):
     plan: PlanEstudioOut
     calendario: CalendarioSemanalOut
+
+
+# ---------------------------------------------------------------------------
+# Ticket 06: Interacción de calendario, sesiones, anti-deuda y cierre objetivo
+# ---------------------------------------------------------------------------
+TipoSesionEstudio = Literal["practica", "componente_practico", "repaso_errores", "libre"]
+DecisionPuntoControl = Literal[
+    "mantener_igual",
+    "reasignar_horas",
+    "bajar_a_secundario",
+    "pausar_o_retirar",
+]
+
+
+class MoverBloqueRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fecha_destino: date
+    dia_semana_destino: int = Field(ge=0, le=6)
+    intercambiar_con_bloque_id: UUID | None = None
+
+
+class CompletarBloqueRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    duracion_real_minutos: int | None = Field(default=None, ge=1, le=480)
+    notas: str | None = Field(default=None, max_length=500)
+
+
+class SesionEstudioOut(BaseModel):
+    id: UUID
+    bloque_id: UUID | None = None
+    tema_id: UUID | None = None
+    componente_practico_id: UUID | None = None
+    tipo: TipoSesionEstudio
+    duracion_real_minutos: int
+    notas: str | None = None
+    completada_at: datetime
+
+
+class CompletarBloqueResponse(BaseModel):
+    bloque: BloqueEstudioOut
+    sesion: SesionEstudioOut
+
+
+class SesionLibreRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tema_id: UUID
+    duracion_real_minutos: int = Field(ge=1, le=480)
+    marcar_bloque_id: UUID | None = None
+
+
+class SesionLibreResponse(BaseModel):
+    sesion: SesionEstudioOut
+    bloque_coincidente_sugerido: BloqueEstudioOut | None = None
+    bloque_marcado: BloqueEstudioOut | None = None
+
+
+class FechaReferenciaRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fecha_referencia: date | None = None
+
+
+class AntiDeudaResponse(BaseModel):
+    bloques_omitidos: int
+    pausa_larga_detectada: bool
+    dias_sin_actividad: int
+    calendario: CalendarioSemanalOut
+
+
+class RecalcularPausaResponse(BaseModel):
+    plan: PlanEstudioOut
+    calendario: CalendarioSemanalOut
+    arranque_ligero: bool = True
+
+
+class PresentarObjetivoResponse(BaseModel):
+    plan: PlanEstudioOut | None = None
+    calendario: CalendarioSemanalOut | None = None
+    objetivos: list[ObjetivoAdmisionOut]
+
+
+# ---------------------------------------------------------------------------
+# Ticket 08: Diagnóstico fraccionado y Puntos de control
+# ---------------------------------------------------------------------------
+class PuntoControlOut(BaseModel):
+    id: UUID
+    objetivo_id: UUID
+    carrera_nombre: str
+    institucion_nombre: str
+    fecha_programada: date
+    estado: Literal["pendiente", "resuelto"]
+    decision: DecisionPuntoControl | None = None
+    resumen_evidencia: dict[str, Any] = Field(default_factory=dict)
+    resuelto_at: datetime | None = None
+
+
+class MateriaDiagnosticoOut(BaseModel):
+    materia_id: UUID
+    materia_nombre: str
+    examenes_que_la_comparten: list[str]
+    estado: Literal["pendiente", "en_curso", "completado"]
+    reactivos_disponibles: int
+    dominio_promedio: float | None = None
+    ultimo_bloque_id: UUID | None = None
+
+
+class ReporteObjetivoOut(BaseModel):
+    objetivo_id: UUID
+    carrera_nombre: str
+    institucion_nombre: str
+    completo: bool
+    brecha_critica: bool
+    dominio_promedio: float
+    semanas_restantes: int
+    resumen_honesto: str
+    punto_control_sugerido_fecha: date | None = None
+    punto_control: PuntoControlOut | None = None
+
+
+class DiagnosticoResumenResponse(BaseModel):
+    materias: list[MateriaDiagnosticoOut]
+    reportes_objetivos: list[ReporteObjetivoOut]
+    puntos_control: list[PuntoControlOut]
+
+
+class OpcionDiagnosticoOut(BaseModel):
+    clave: str
+    texto_md: str
+
+
+class ReactivoDiagnosticoOut(BaseModel):
+    id: UUID
+    tema_id: UUID
+    tema_nombre: str
+    examen_referencia_nombre: str
+    num_incisos: int
+    enunciado_md: str
+    estimulo_tipo: str
+    estimulo_contenido: str | None = None
+    opciones: list[OpcionDiagnosticoOut]
+
+
+class IniciarDiagnosticoResponse(BaseModel):
+    diagnostico_bloque_id: UUID
+    materia_id: UUID
+    materia_nombre: str
+    reactivos: list[ReactivoDiagnosticoOut]
+
+
+class RespuestaDiagnosticoInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reactivo_id: UUID
+    opcion_elegida: str | None = None
+    saltado: bool = False
+    tiempo_seg: int = Field(default=0, ge=0, le=3600)
+
+
+class CompletarDiagnosticoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    respuestas: list[RespuestaDiagnosticoInput] = Field(min_length=1)
+
+
+class TemaDiagnosticoResultadoOut(BaseModel):
+    tema_id: UUID
+    tema_nombre: str
+    dominio_nuevo: float
+    aciertos: int
+    total: int
+
+
+class CompletarDiagnosticoResponse(BaseModel):
+    diagnostico_bloque_id: UUID
+    total: int
+    aciertos: int
+    saltados: int
+    tiempo_total_seg: int
+    resumen_temas: list[TemaDiagnosticoResultadoOut]
+    reporte_objetivo: ReporteObjetivoOut | None = None
+
+
+class CrearPuntoControlRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    objetivo_id: UUID
+    fecha_programada: date
+
+
+class ResolverPuntoControlRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: DecisionPuntoControl
+
+
+class ResolverPuntoControlResponse(BaseModel):
+    punto_control: PuntoControlOut
+    plan: PlanEstudioOut | None = None
+    calendario: CalendarioSemanalOut | None = None

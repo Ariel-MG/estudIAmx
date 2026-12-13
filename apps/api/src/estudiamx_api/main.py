@@ -19,17 +19,35 @@ from estudiamx_api.repository import (
     PostgresAspiranteRepository,
 )
 from estudiamx_api.schemas import (
+    AntiDeudaResponse,
     AreaDivisionOut,
     AspiranteProfile,
     AspiranteUpdate,
+    CalendarioSemanalOut,
     CarreraOut,
+    CompletarBloqueRequest,
+    CompletarBloqueResponse,
+    CompletarDiagnosticoRequest,
+    CompletarDiagnosticoResponse,
+    CrearPuntoControlRequest,
+    DiagnosticoResumenResponse,
     EntrevistaResponse,
     EntrevistaUpsertRequest,
     ExamenDetalleOut,
+    FechaReferenciaRequest,
     HealthResponse,
+    IniciarDiagnosticoResponse,
     InstitucionOut,
     MateriaTaxonomiaOut,
+    MoverBloqueRequest,
     PlanConCalendarioResponse,
+    PresentarObjetivoResponse,
+    PuntoControlOut,
+    RecalcularPausaResponse,
+    ResolverPuntoControlRequest,
+    ResolverPuntoControlResponse,
+    SesionLibreRequest,
+    SesionLibreResponse,
 )
 
 
@@ -269,6 +287,207 @@ def create_app(
                 detail="Completa tu Entrevista inicial antes de regenerar tu Plan de estudio.",
             )
         return plan
+
+    # -----------------------------------------------------------------------
+    # Ticket 06: Calendario diario, sesiones, anti-deuda y cierre de objetivo
+    # -----------------------------------------------------------------------
+    @app.post(
+        "/api/v1/calendario/bloques/{bloque_id}/mover",
+        response_model=CalendarioSemanalOut,
+        tags=["calendario"],
+    )
+    def mover_bloque(
+        bloque_id: UUID,
+        payload: MoverBloqueRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> CalendarioSemanalOut:
+        cal = repo.mover_bloque(claims.sub, bloque_id, payload)
+        if cal is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Bloque de estudio no encontrado.",
+            )
+        return cal
+
+    @app.post(
+        "/api/v1/calendario/bloques/{bloque_id}/completar",
+        response_model=CompletarBloqueResponse,
+        tags=["calendario"],
+    )
+    def completar_bloque(
+        bloque_id: UUID,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+        payload: CompletarBloqueRequest | None = None,
+    ) -> CompletarBloqueResponse:
+        res = repo.completar_bloque(claims.sub, bloque_id, payload or CompletarBloqueRequest())
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Bloque de estudio no encontrado.",
+            )
+        return res
+
+    @app.post(
+        "/api/v1/sesiones/libres",
+        response_model=SesionLibreResponse,
+        tags=["calendario"],
+    )
+    def registrar_sesion_libre(
+        payload: SesionLibreRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> SesionLibreResponse:
+        return repo.registrar_sesion_libre(claims.sub, payload)
+
+    @app.post(
+        "/api/v1/calendario/aplicar-anti-deuda",
+        response_model=AntiDeudaResponse,
+        tags=["calendario"],
+    )
+    def aplicar_anti_deuda(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+        payload: FechaReferenciaRequest | None = None,
+    ) -> AntiDeudaResponse:
+        res = repo.aplicar_anti_deuda(
+            claims.sub,
+            fecha_referencia=payload.fecha_referencia if payload else None,
+        )
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No existe un Calendario semanal activo.",
+            )
+        return res
+
+    @app.post(
+        "/api/v1/calendario/recalcular-tras-pausa",
+        response_model=RecalcularPausaResponse,
+        tags=["calendario"],
+    )
+    def recalcular_tras_pausa(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+        payload: FechaReferenciaRequest | None = None,
+    ) -> RecalcularPausaResponse:
+        res = repo.recalcular_tras_pausa(
+            claims.sub,
+            fecha_referencia=payload.fecha_referencia if payload else None,
+        )
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Completa tu Entrevista inicial para recalcular tu calendario.",
+            )
+        return res
+
+    @app.post(
+        "/api/v1/objetivos/{objetivo_id}/presentar",
+        response_model=PresentarObjetivoResponse,
+        tags=["objetivos"],
+    )
+    def presentar_objetivo(
+        objetivo_id: UUID,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> PresentarObjetivoResponse:
+        res = repo.presentar_objetivo(claims.sub, objetivo_id)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Objetivo de admisión no encontrado.",
+            )
+        return res
+
+    # -----------------------------------------------------------------------
+    # Ticket 08: Diagnóstico fraccionado y Puntos de control
+    # -----------------------------------------------------------------------
+    @app.get(
+        "/api/v1/diagnostico/resumen",
+        response_model=DiagnosticoResumenResponse,
+        tags=["diagnostico"],
+    )
+    def get_diagnostico_resumen(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> DiagnosticoResumenResponse:
+        return repo.get_diagnostico_resumen(claims.sub)
+
+    @app.post(
+        "/api/v1/diagnostico/materias/{materia_id}/iniciar",
+        response_model=IniciarDiagnosticoResponse,
+        tags=["diagnostico"],
+    )
+    def iniciar_diagnostico(
+        materia_id: UUID,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> IniciarDiagnosticoResponse:
+        res = repo.iniciar_diagnostico_materia(claims.sub, materia_id)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Materia no encontrada o sin reactivos publicados disponibles.",
+            )
+        return res
+
+    @app.post(
+        "/api/v1/diagnostico/bloques/{diagnostico_bloque_id}/completar",
+        response_model=CompletarDiagnosticoResponse,
+        tags=["diagnostico"],
+    )
+    def completar_diagnostico(
+        diagnostico_bloque_id: UUID,
+        payload: CompletarDiagnosticoRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> CompletarDiagnosticoResponse:
+        res = repo.completar_diagnostico_bloque(claims.sub, diagnostico_bloque_id, payload)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Bloque de diagnóstico no encontrado.",
+            )
+        return res
+
+    @app.post(
+        "/api/v1/puntos-control",
+        response_model=PuntoControlOut,
+        tags=["diagnostico"],
+    )
+    def crear_punto_control(
+        payload: CrearPuntoControlRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> PuntoControlOut:
+        pc = repo.crear_punto_control(claims.sub, payload)
+        if pc is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Objetivo de admisión no encontrado.",
+            )
+        return pc
+
+    @app.post(
+        "/api/v1/puntos-control/{punto_control_id}/resolver",
+        response_model=ResolverPuntoControlResponse,
+        tags=["diagnostico"],
+    )
+    def resolver_punto_control(
+        punto_control_id: UUID,
+        payload: ResolverPuntoControlRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> ResolverPuntoControlResponse:
+        res = repo.resolver_punto_control(claims.sub, punto_control_id, payload)
+        if res is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Punto de control no encontrado.",
+            )
+        return res
 
     return app
 

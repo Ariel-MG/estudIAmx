@@ -1,3 +1,5 @@
+import { ObjetivoAdmisionItem } from './entrevista';
+
 export type EstadoPlan = 'preliminar' | 'calibrado' | 'archivado';
 export type HorizonteTipo = 'largo' | 'estandar' | 'corto';
 export type TipoBloqueEstudio =
@@ -61,4 +63,51 @@ export interface CalendarioSemanal {
 export interface PlanCalendarioResponse {
   plan: PlanEstudio;
   calendario: CalendarioSemanal;
+}
+
+export interface MoverBloquePayload {
+  fecha_destino: string;
+  dia_semana_destino: number;
+  intercambiar_con_bloque_id?: string;
+}
+
+export interface CompletarBloquePayload {
+  duracion_real_minutos?: number;
+  notas?: string;
+}
+
+export interface SesionEstudioResumen {
+  id: string;
+  duracion_real_minutos: number;
+  tipo: string;
+}
+
+export interface CompletarBloqueResponse {
+  bloque: BloqueEstudio;
+  sesion: SesionEstudioResumen;
+}
+
+export interface SesionLibrePayload {
+  tema_id: string;
+  duracion_real_minutos: number;
+  marcar_bloque_id?: string;
+}
+
+export interface SesionLibreResponse {
+  sesion: SesionEstudioResumen;
+  bloque_coincidente_sugerido: BloqueEstudio | null;
+  bloque_marcado: BloqueEstudio | null;
+}
+
+export interface AplicarAntiDeudaResponse {
+  bloques_omitidos: number;
+  pausa_larga_detectada: boolean;
+  dias_sin_actividad: number;
+  calendario: CalendarioSemanal;
+}
+
+export interface PresentarObjetivoResponse {
+  plan: PlanEstudio;
+  calendario: CalendarioSemanal;
+  objetivos: ObjetivoAdmisionItem[];
 }

@@ -5,8 +5,26 @@ import {
   InstitucionCatalogo,
   MateriaTaxonomiaCatalogo,
 } from './catalogo';
+import {
+  CompletarDiagnosticoResponse,
+  DecisionPuntoControl,
+  DiagnosticoRespuestaInput,
+  DiagnosticoResumenResponse,
+  IniciarDiagnosticoResponse,
+  PuntoControlItem,
+} from './diagnostico';
 import { EntrevistaResponse, EntrevistaUpdatePayload } from './entrevista';
-import { PlanCalendarioResponse } from './plan';
+import {
+  AplicarAntiDeudaResponse,
+  CalendarioSemanal,
+  CompletarBloquePayload,
+  CompletarBloqueResponse,
+  MoverBloquePayload,
+  PlanCalendarioResponse,
+  PresentarObjetivoResponse,
+  SesionLibrePayload,
+  SesionLibreResponse,
+} from './plan';
 
 export type TemaPreferido = 'claro' | 'oscuro';
 
@@ -55,4 +73,49 @@ export interface ApiClient {
   saveEntrevista(accessToken: string, payload: EntrevistaUpdatePayload): Promise<EntrevistaResponse>;
   getPlan(accessToken: string): Promise<PlanCalendarioResponse>;
   regenerarPlan(accessToken: string): Promise<PlanCalendarioResponse>;
+  moverBloque(
+    accessToken: string,
+    bloqueId: string,
+    payload: MoverBloquePayload,
+  ): Promise<CalendarioSemanal>;
+  completarBloque(
+    accessToken: string,
+    bloqueId: string,
+    payload: CompletarBloquePayload,
+  ): Promise<CompletarBloqueResponse>;
+  registrarSesionLibre(
+    accessToken: string,
+    payload: SesionLibrePayload,
+  ): Promise<SesionLibreResponse>;
+  aplicarAntiDeuda(
+    accessToken: string,
+    fechaReferencia?: string,
+  ): Promise<AplicarAntiDeudaResponse>;
+  recalcularTrasPausa(
+    accessToken: string,
+    fechaReferencia?: string,
+  ): Promise<PlanCalendarioResponse>;
+  presentarObjetivo(
+    accessToken: string,
+    objetivoId: string,
+  ): Promise<PresentarObjetivoResponse>;
+  getDiagnosticoResumen(accessToken: string): Promise<DiagnosticoResumenResponse>;
+  iniciarDiagnosticoMateria(
+    accessToken: string,
+    materiaId: string,
+  ): Promise<IniciarDiagnosticoResponse>;
+  completarDiagnosticoBloque(
+    accessToken: string,
+    bloqueId: string,
+    respuestas: DiagnosticoRespuestaInput[],
+  ): Promise<CompletarDiagnosticoResponse>;
+  crearPuntoControl(
+    accessToken: string,
+    payload: { objetivo_id: string; fecha_programada: string },
+  ): Promise<PuntoControlItem>;
+  resolverPuntoControl(
+    accessToken: string,
+    puntoControlId: string,
+    decision: DecisionPuntoControl,
+  ): Promise<PlanCalendarioResponse>;
 }

@@ -17,6 +17,7 @@ from estudiamx_api.planner import (
     generar_plan_y_calendario,
 )
 from estudiamx_api.schemas import (
+    AntiDeudaResponse,
     AreaDivisionOut,
     AspiranteProfile,
     AspiranteUpdate,
@@ -24,23 +25,39 @@ from estudiamx_api.schemas import (
     BloqueEstudioOut,
     CalendarioSemanalOut,
     CarreraOut,
+    CompletarBloqueRequest,
+    CompletarBloqueResponse,
+    CompletarDiagnosticoRequest,
+    CompletarDiagnosticoResponse,
     ComponentePracticoOut,
+    CrearPuntoControlRequest,
     DatabaseHealthStatus,
+    DiagnosticoResumenResponse,
     DisponibilidadOut,
     EntrevistaResponse,
     EntrevistaUpsertRequest,
     ExamenDetalleOut,
     FasePlanOut,
+    IniciarDiagnosticoResponse,
     InstitucionOut,
     MateriaTaxonomiaOut,
+    MoverBloqueRequest,
     ObjetivoAdmisionOut,
     PlanConCalendarioResponse,
     PlanEstudioOut,
+    PresentarObjetivoResponse,
+    PuntoControlOut,
+    RecalcularPausaResponse,
     RepartoObjetivosOut,
+    ResolverPuntoControlRequest,
+    ResolverPuntoControlResponse,
     SeccionMateriaOut,
     SeccionTeoricaOut,
+    SesionLibreRequest,
+    SesionLibreResponse,
     TemaTaxonomiaOut,
 )
+from estudiamx_api.study_ops import PostgresStudyOpsMixin
 
 
 class AspiranteRepository(Protocol):
@@ -88,6 +105,54 @@ class AspiranteRepository(Protocol):
     def regenerar_plan_y_calendario(
         self, aspirante_id: UUID, *, hoy: date | None = None
     ) -> PlanConCalendarioResponse | None: ...
+
+    def mover_bloque(
+        self, aspirante_id: UUID, bloque_id: UUID, req: MoverBloqueRequest
+    ) -> CalendarioSemanalOut | None: ...
+
+    def completar_bloque(
+        self, aspirante_id: UUID, bloque_id: UUID, req: CompletarBloqueRequest
+    ) -> CompletarBloqueResponse | None: ...
+
+    def registrar_sesion_libre(
+        self, aspirante_id: UUID, req: SesionLibreRequest
+    ) -> SesionLibreResponse: ...
+
+    def aplicar_anti_deuda(
+        self, aspirante_id: UUID, *, fecha_referencia: date | None = None
+    ) -> AntiDeudaResponse | None: ...
+
+    def recalcular_tras_pausa(
+        self, aspirante_id: UUID, *, fecha_referencia: date | None = None
+    ) -> RecalcularPausaResponse | None: ...
+
+    def presentar_objetivo(
+        self, aspirante_id: UUID, objetivo_id: UUID
+    ) -> PresentarObjetivoResponse | None: ...
+
+    def get_diagnostico_resumen(self, aspirante_id: UUID) -> DiagnosticoResumenResponse: ...
+
+    def iniciar_diagnostico_materia(
+        self, aspirante_id: UUID, materia_id: UUID
+    ) -> IniciarDiagnosticoResponse | None: ...
+
+    def completar_diagnostico_bloque(
+        self,
+        aspirante_id: UUID,
+        diagnostico_bloque_id: UUID,
+        req: CompletarDiagnosticoRequest,
+    ) -> CompletarDiagnosticoResponse | None: ...
+
+    def crear_punto_control(
+        self, aspirante_id: UUID, req: CrearPuntoControlRequest
+    ) -> PuntoControlOut | None: ...
+
+    def resolver_punto_control(
+        self,
+        aspirante_id: UUID,
+        punto_control_id: UUID,
+        req: ResolverPuntoControlRequest,
+    ) -> ResolverPuntoControlResponse | None: ...
 
     def close(self) -> None: ...
 
@@ -194,11 +259,70 @@ class InMemoryAspiranteRepository:
     ) -> PlanConCalendarioResponse | None:
         return None
 
+    def mover_bloque(
+        self, _aspirante_id: UUID, _bloque_id: UUID, _req: MoverBloqueRequest
+    ) -> CalendarioSemanalOut | None:
+        return None
+
+    def completar_bloque(
+        self, _aspirante_id: UUID, _bloque_id: UUID, _req: CompletarBloqueRequest
+    ) -> CompletarBloqueResponse | None:
+        return None
+
+    def registrar_sesion_libre(
+        self, _aspirante_id: UUID, _req: SesionLibreRequest
+    ) -> SesionLibreResponse:
+        raise NotImplementedError("Requiere PostgreSQL")
+
+    def aplicar_anti_deuda(
+        self, _aspirante_id: UUID, *, fecha_referencia: date | None = None
+    ) -> AntiDeudaResponse | None:
+        return None
+
+    def recalcular_tras_pausa(
+        self, _aspirante_id: UUID, *, fecha_referencia: date | None = None
+    ) -> RecalcularPausaResponse | None:
+        return None
+
+    def presentar_objetivo(
+        self, _aspirante_id: UUID, _objetivo_id: UUID
+    ) -> PresentarObjetivoResponse | None:
+        return None
+
+    def get_diagnostico_resumen(self, _aspirante_id: UUID) -> DiagnosticoResumenResponse:
+        return DiagnosticoResumenResponse(materias=[], reportes_objetivos=[], puntos_control=[])
+
+    def iniciar_diagnostico_materia(
+        self, _aspirante_id: UUID, _materia_id: UUID
+    ) -> IniciarDiagnosticoResponse | None:
+        return None
+
+    def completar_diagnostico_bloque(
+        self,
+        _aspirante_id: UUID,
+        _diagnostico_bloque_id: UUID,
+        _req: CompletarDiagnosticoRequest,
+    ) -> CompletarDiagnosticoResponse | None:
+        return None
+
+    def crear_punto_control(
+        self, _aspirante_id: UUID, _req: CrearPuntoControlRequest
+    ) -> PuntoControlOut | None:
+        return None
+
+    def resolver_punto_control(
+        self,
+        _aspirante_id: UUID,
+        _punto_control_id: UUID,
+        _req: ResolverPuntoControlRequest,
+    ) -> ResolverPuntoControlResponse | None:
+        return None
+
     def close(self) -> None:
         return None
 
 
-class PostgresAspiranteRepository:
+class PostgresAspiranteRepository(PostgresStudyOpsMixin):
     """Repositorio PostgreSQL/Supabase para pilot_whitelist, aspirantes y catálogo académico."""
 
     def __init__(
@@ -821,7 +945,13 @@ class PostgresAspiranteRepository:
         return result
 
     def _generate_and_save_plan_in_tx(
-        self, cur: psycopg.Cursor, aspirante_id: UUID, *, hoy: date
+        self,
+        cur: psycopg.Cursor,
+        aspirante_id: UUID,
+        *,
+        hoy: date,
+        arranque_ligero: bool = False,
+        estado_plan: str = "preliminar",
     ) -> PlanConCalendarioResponse | None:
         cur.execute(
             """
@@ -964,12 +1094,24 @@ class PostgresAspiranteRepository:
         )
         autopercepcion_map = {r[0]: r[1] for r in cur.fetchall()}
 
+        dominio_map: dict[UUID, float] = {}
+        cur.execute("SELECT to_regclass('public.dominio_temas')")
+        has_dom = cur.fetchone()
+        if has_dom and has_dom[0] is not None:
+            cur.execute(
+                "SELECT tema_id, nivel_dominio FROM public.dominio_temas WHERE aspirante_id = %s",
+                (aspirante_id,),
+            )
+            dominio_map = {r[0]: float(r[1]) for r in cur.fetchall()}
+
         plan_gen = generar_plan_y_calendario(
             hoy=hoy,
             objetivos=objetivos_input,
             disponibilidad=disponibilidad_input,
             cuota_practica_semanal_min=cuota_practica,
             autopercepcion=autopercepcion_map,
+            dominio_temas=dominio_map or None,
+            arranque_ligero=arranque_ligero,
         )
 
         # Archivar planes previos no archivados del aspirante
@@ -993,11 +1135,12 @@ class PostgresAspiranteRepository:
                 fases,
                 reparto_objetivos
             )
-            VALUES (%s, 'preliminar', %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
                 aspirante_id,
+                estado_plan,
                 plan_gen.fecha_inicio,
                 plan_gen.fecha_primer_examen,
                 plan_gen.horizonte_tipo,

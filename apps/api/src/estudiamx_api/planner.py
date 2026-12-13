@@ -326,13 +326,17 @@ class _CandidatoTema:
     materia_nombre: str
     tema_id: UUID | None
     tema_nombre: str
-    prioridad_nivel: int
+    es_proximo: bool
+    prioridad_nivel: float
     tema_orden: int
 
 
 def _build_topic_queue(
     objetivos: list[ObjetivoPlanInput],
     autopercepcion: dict[UUID, NivelAutopercepcion],
+    *,
+    hoy: date,
+    dominio_temas: dict[UUID, float] | None = None,
 ) -> list[_CandidatoTema]:
     principales = [o for o in objetivos if o.prioridad == "principal"] or objetivos
     secundarios = [o for o in objetivos if o.prioridad == "secundario"] if any(
@@ -340,21 +344,34 @@ def _build_topic_queue(
     ) else []
 
     mat_ids_principales = {m.materia_id for o in principales for m in o.materias}
+    dom_map = dominio_temas or {}
+
+    def is_imminent(obj: ObjetivoPlanInput) -> bool:
+        if obj.fecha_examen is None:
+            return False
+        delta = (obj.fecha_examen - hoy).days
+        return 0 < delta <= 28
 
     def collect(objs: list[ObjetivoPlanInput], exclude_mats: set[UUID]) -> list[_CandidatoTema]:
         items: list[_CandidatoTema] = []
         seen_keys: set[tuple[UUID, UUID | None]] = set()
         for obj in objs:
+            proximo = is_imminent(obj)
             for mat in obj.materias:
                 if mat.materia_id in exclude_mats:
                     continue
-                nivel_peso = _NIVEL_PESO.get(autopercepcion.get(mat.materia_id, "regular"), 1)
+                base_peso = float(_NIVEL_PESO.get(autopercepcion.get(mat.materia_id, "regular"), 1))
                 if mat.temas:
                     for tema in sorted(mat.temas, key=lambda t: (t.orden, t.nombre)):
                         key = (mat.materia_id, tema.tema_id)
                         if key in seen_keys:
                             continue
                         seen_keys.add(key)
+                        nivel_val = (
+                            dom_map[tema.tema_id] * 2.0
+                            if tema.tema_id in dom_map
+                            else base_peso
+                        )
                         items.append(
                             _CandidatoTema(
                                 objetivo_id=obj.objetivo_id,
@@ -363,7 +380,8 @@ def _build_topic_queue(
                                 materia_nombre=mat.nombre,
                                 tema_id=tema.tema_id,
                                 tema_nombre=tema.nombre,
-                                prioridad_nivel=nivel_peso,
+                                es_proximo=proximo,
+                                prioridad_nivel=nivel_val,
                                 tema_orden=tema.orden,
                             )
                         )
@@ -380,31 +398,51 @@ def _build_topic_queue(
                             materia_nombre=mat.nombre,
                             tema_id=None,
                             tema_nombre=mat.nombre,
-                            prioridad_nivel=nivel_peso,
+                            es_proximo=proximo,
+                            prioridad_nivel=base_peso,
                             tema_orden=1,
                         )
                     )
-        items.sort(key=lambda c: (c.prioridad_nivel, c.tema_orden, c.materia_nombre, c.tema_nombre))
+        items.sort(
+            key=lambda c: (
+                0 if c.es_proximo else 1,
+                c.prioridad_nivel,
+                c.tema_orden,
+                c.materia_nombre,
+                c.tema_nombre,
+            )
+        )
         return items
 
     pool_principal = collect(principales, set())
     pool_secundario = collect(secundarios, mat_ids_principales)
 
-    if not pool_secundario:
-        return pool_principal
-    if not pool_principal:
-        return pool_secundario
+    # Sesgo de cercanía: cualquier objetivo con examen en <=28 días sube al frente
+    proximos_sec = [c for c in pool_secundario if c.es_proximo]
+    resto_sec = [c for c in pool_secundario if not c.es_proximo]
+    proximos_pri = [c for c in pool_principal if c.es_proximo]
+    resto_pri = [c for c in pool_principal if not c.es_proximo]
+
+    urgentes = sorted(
+        proximos_pri + proximos_sec,
+        key=lambda c: (c.prioridad_nivel, c.tema_orden, c.materia_nombre, c.tema_nombre),
+    )
+
+    if not resto_sec:
+        return urgentes + resto_pri
+    if not resto_pri:
+        return urgentes + resto_sec
 
     # Intercalado determinístico 3:1 (75% Principal / 25% Secundario exclusivo)
-    merged: list[_CandidatoTema] = []
+    merged: list[_CandidatoTema] = list(urgentes)
     i, j = 0, 0
-    while i < len(pool_principal) or j < len(pool_secundario):
+    while i < len(resto_pri) or j < len(resto_sec):
         for _ in range(3):
-            if i < len(pool_principal):
-                merged.append(pool_principal[i])
+            if i < len(resto_pri):
+                merged.append(resto_pri[i])
                 i += 1
-        if j < len(pool_secundario):
-            merged.append(pool_secundario[j])
+        if j < len(resto_sec):
+            merged.append(resto_sec[j])
             j += 1
     return merged
 
@@ -416,6 +454,8 @@ def generar_plan_y_calendario(
     disponibilidad: list[DisponibilidadSlot],
     cuota_practica_semanal_min: int,
     autopercepcion: dict[UUID, NivelAutopercepcion],
+    dominio_temas: dict[UUID, float] | None = None,
+    arranque_ligero: bool = False,
 ) -> PlanGenerado:
     if not objetivos:
         raise ValueError("Se requiere al menos un Objetivo de admisión activo para generar un Plan.")
@@ -522,7 +562,17 @@ def generar_plan_y_calendario(
             )
             fallback_dia = (fallback_dia + 1) % 7
 
-    topic_queue = _build_topic_queue(objetivos, autopercepcion)
+    topic_queue = _build_topic_queue(
+        objetivos,
+        autopercepcion,
+        hoy=hoy,
+        dominio_temas=dominio_temas,
+    )
+
+    dias_arranque_ligero: set[date] = (
+        {hoy, hoy + timedelta(days=1), hoy + timedelta(days=2)} if arranque_ligero else set()
+    )
+    teoricos_por_fecha: dict[date, int] = {}
 
     # 2. PRIORIDAD 2: Ranuras cortas (20–30 min) exclusivamente para practica_tema o repaso_errores
     short_indices = [
@@ -533,7 +583,11 @@ def generar_plan_y_calendario(
     short_cursor = 0
     for idx in short_indices:
         dia, _, duracion = expanded_slots[idx]
+        fecha_bloque = semana_inicio + timedelta(days=dia)
+        if fecha_bloque in dias_arranque_ligero and teoricos_por_fecha.get(fecha_bloque, 0) >= 1:
+            continue
         used_slot_indices.add(idx)
+        teoricos_por_fecha[fecha_bloque] = teoricos_por_fecha.get(fecha_bloque, 0) + 1
         if topic_queue:
             cand = topic_queue[short_cursor % len(topic_queue)]
             short_cursor += 1
@@ -542,7 +596,7 @@ def generar_plan_y_calendario(
                     dia,
                     1,
                     BloquePlaneado(
-                        fecha=semana_inicio + timedelta(days=dia),
+                        fecha=fecha_bloque,
                         dia_semana=dia,
                         orden=0,
                         tipo="practica_tema",
@@ -563,7 +617,7 @@ def generar_plan_y_calendario(
                     dia,
                     1,
                     BloquePlaneado(
-                        fecha=semana_inicio + timedelta(days=dia),
+                        fecha=fecha_bloque,
                         dia_semana=dia,
                         orden=0,
                         tipo="repaso_errores",
@@ -588,7 +642,11 @@ def generar_plan_y_calendario(
     long_cursor = 0
     for idx in long_indices:
         dia, _, duracion = expanded_slots[idx]
+        fecha_bloque = semana_inicio + timedelta(days=dia)
+        if fecha_bloque in dias_arranque_ligero and teoricos_por_fecha.get(fecha_bloque, 0) >= 1:
+            continue
         used_slot_indices.add(idx)
+        teoricos_por_fecha[fecha_bloque] = teoricos_por_fecha.get(fecha_bloque, 0) + 1
         if topic_queue:
             cand = topic_queue[long_cursor % len(topic_queue)]
             long_cursor += 1
@@ -597,7 +655,7 @@ def generar_plan_y_calendario(
                     dia,
                     2,
                     BloquePlaneado(
-                        fecha=semana_inicio + timedelta(days=dia),
+                        fecha=fecha_bloque,
                         dia_semana=dia,
                         orden=0,
                         tipo="tema_nuevo",
@@ -638,10 +696,16 @@ def generar_plan_y_calendario(
         )
 
     fase_actual = fases[0].nombre
-    resumen = (
-        f"Plan preliminar en fase {fase_actual} ({horizonte_tipo}): "
-        f"{len(bloques_finales)} bloques asignados para esta semana."
-    )
+    if arranque_ligero:
+        resumen = (
+            "Calendario recalculado desde hoy con arranque ligero de 3 días. "
+            "Sin deudas acumuladas."
+        )
+    else:
+        resumen = (
+            f"Plan preliminar en fase {fase_actual} ({horizonte_tipo}): "
+            f"{len(bloques_finales)} bloques asignados para esta semana."
+        )
 
     return PlanGenerado(
         fecha_inicio=hoy,

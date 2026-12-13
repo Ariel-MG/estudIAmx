@@ -189,4 +189,34 @@ describe('createApiClient', () => {
       headers: { Authorization: 'Bearer tok-plan' },
     });
   });
+
+  it('calls calendar interaction and diagnostico endpoints with Bearer token', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    const client = createApiClient('http://localhost:8000', fetchMock);
+    await client.moverBloque('tok', 'b-1', { fecha_destino: '2026-12-15', dia_semana_destino: 1 });
+    await client.completarBloque('tok', 'b-1', { duracion_real_minutos: 40 });
+    await client.registrarSesionLibre('tok', { tema_id: 't-1', duracion_real_minutos: 25 });
+    await client.aplicarAntiDeuda('tok', '2026-12-20');
+    await client.recalcularTrasPausa('tok', '2026-12-20');
+    await client.presentarObjetivo('tok', 'obj-1');
+    await client.getDiagnosticoResumen('tok');
+    await client.iniciarDiagnosticoMateria('tok', 'mat-1');
+    await client.completarDiagnosticoBloque('tok', 'db-1', [
+      { reactivo_id: 'r-1', saltado: true, tiempo_seg: 5 },
+    ]);
+    await client.crearPuntoControl('tok', { objetivo_id: 'obj-1', fecha_programada: '2027-01-20' });
+    await client.resolverPuntoControl('tok', 'pc-1', 'reasignar_horas');
+
+    expect(fetchMock).toHaveBeenCalledTimes(11);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:8000/api/v1/puntos-control/pc-1/resolver',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ decision: 'reasignar_horas' }),
+      }),
+    );
+  });
 });

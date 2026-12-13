@@ -5,6 +5,7 @@ import { DESTINATIONS, DestinationId } from '../data/destinations';
 import { ApiClient, AspirantePerfil, TemaPreferido } from '../types/auth';
 import { FichaConceptoItem, ReactivoItem } from '../types/reactivo';
 import { CatalogoExplorer } from './CatalogoExplorer';
+import { DiagnosticoView } from './DiagnosticoView';
 import { EntrevistaInicial } from './EntrevistaInicial';
 import { FichaConceptoCard } from './FichaConceptoCard';
 import { Icon, IconName } from './Icon';
@@ -268,6 +269,8 @@ export function CuentaShell({
               apiClient={apiClient}
               onSaved={() => handleSelectItem('plan-resumen')}
             />
+          ) : selectedItem.id === 'practica-diagnostico' ? (
+            <DiagnosticoView accessToken={accessToken} apiClient={apiClient} />
           ) : selectedItem.id === 'practica-libre' ? (
             <div className="detail-grid">
               <FichaConceptoCard ficha={SAMPLE_FICHA} />

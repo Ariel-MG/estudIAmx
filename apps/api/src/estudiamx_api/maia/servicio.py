@@ -369,6 +369,7 @@ def crear_servicio_maia(settings: Any) -> MaiaService:
             base_url=settings.maia_local_base_url,
             modelo=settings.maia_local_model,
             api_key=settings.maia_local_api_key,
+            reasoning_effort=settings.maia_local_reasoning_effort,
         )
     respaldo = None
     if settings.maia_fallback_base_url and settings.maia_fallback_api_key:

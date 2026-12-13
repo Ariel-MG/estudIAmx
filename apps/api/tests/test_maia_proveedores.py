@@ -23,7 +23,9 @@ CUERPO_SSE = (
 )
 
 
-def _proveedor(handler) -> tuple[ProveedorOpenAICompatible, list[httpx.Request]]:
+def _proveedor(
+    handler, **extra
+) -> tuple[ProveedorOpenAICompatible, list[httpx.Request]]:
     vistas: list[httpx.Request] = []
 
     def registrar(request: httpx.Request) -> httpx.Response:
@@ -37,6 +39,7 @@ def _proveedor(handler) -> tuple[ProveedorOpenAICompatible, list[httpx.Request]]
         modelo="modelo-x",
         api_key="clave-secreta",
         cliente=cliente,
+        **extra,
     )
     return proveedor, vistas
 
@@ -71,6 +74,20 @@ def test_transmite_chat_completions_compatible_con_openai() -> None:
     assert cuerpo["model"] == "modelo-x"
     assert cuerpo["stream"] is True
     assert cuerpo["max_tokens"] == 50
+    assert "reasoning_effort" not in cuerpo
+
+
+def test_envia_reasoning_effort_cuando_se_configura() -> None:
+    proveedor, vistas = _proveedor(
+        lambda r: httpx.Response(
+            200, text=CUERPO_SSE, headers={"content-type": "text/event-stream"}
+        ),
+        reasoning_effort="none",
+    )
+
+    _consumir(proveedor)
+
+    assert json.loads(vistas[0].content)["reasoning_effort"] == "none"
 
 
 @pytest.mark.parametrize("status", [429, 500, 503])

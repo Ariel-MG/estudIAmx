@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     maia_local_base_url: str | None = None
     maia_local_model: str = "local"
     maia_local_api_key: str | None = None
+    maia_local_reasoning_effort: str | None = None
     maia_fallback_base_url: str | None = None
     maia_fallback_model: str = "gemini-2.5-flash"
     maia_fallback_api_key: str | None = None

@@ -50,6 +50,7 @@ class ProveedorOpenAICompatible:
         api_key: str | None = None,
         timeout_conexion_s: float = 5.0,
         cliente: httpx.AsyncClient | None = None,
+        reasoning_effort: str | None = None,
     ) -> None:
         self.nombre = nombre
         self._url = base_url.rstrip("/") + "/chat/completions"
@@ -57,6 +58,9 @@ class ProveedorOpenAICompatible:
         self._api_key = api_key
         self._timeout = httpx.Timeout(connect=timeout_conexion_s, read=60.0, write=10.0, pool=5.0)
         self._cliente = cliente
+        # Modelos con razonamiento (p. ej. gemma4 en Ollama) gastan el tope de tokens
+        # pensando; "none" los hace responder directo.
+        self._reasoning_effort = reasoning_effort
 
     async def transmitir(
         self, mensajes: list[dict[str, str]], *, max_tokens: int
@@ -72,6 +76,8 @@ class ProveedorOpenAICompatible:
             "max_tokens": max_tokens,
             "temperature": 0.3,
         }
+        if self._reasoning_effort:
+            cuerpo["reasoning_effort"] = self._reasoning_effort
         cliente = self._cliente or httpx.AsyncClient(timeout=self._timeout)
         try:
             async with cliente.stream("POST", self._url, json=cuerpo, headers=headers) as resp:

@@ -1,0 +1,43 @@
+# Override para el piloto con túnel rápido de Cloudflare (trycloudflare.com), sin dominio propio.
+#
+#   docker compose -f docker-compose.pilot.yml -f docker-compose.quicktunnel.yml up -d --build
+#   docker compose -f docker-compose.pilot.yml -f docker-compose.quicktunnel.yml logs cloudflared | grep trycloudflare
+#
+# - API y cloudflared usan la red del host: la API alcanza a Ollama en 127.0.0.1:11434
+#   sin exponerlo fuera de la máquina, y solo escucha en 127.0.0.1:${API_PORT}.
+# - La URL *.trycloudflare.com cambia en cada reinicio del contenedor cloudflared; actualiza
+#   la variable API_ORIGIN del Worker de la web cuando cambie.
+# - Sin Cloudflare Access: protege solo la lista blanca + JWT de Supabase. Para producción
+#   usa un túnel con nombre y dominio propio (CLOUDFLARE_TUNNEL_TOKEN).
+
+services:
+  api:
+    network_mode: host
+    ports: !reset []
+    networks: !reset []
+    extra_hosts: !reset []
+    command:
+      - uvicorn
+      - estudiamx_api.main:app
+      - --host
+      - 127.0.0.1
+      - --port
+      - ${API_PORT:-8010}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('API_PORT', '8010') + '/health', timeout=3)"
+    environment:
+      API_PORT: ${API_PORT:-8010}
+
+  cloudflared:
+    network_mode: host
+    networks: !reset []
+    environment: !reset {}
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --url
+      - http://127.0.0.1:${API_PORT:-8010}

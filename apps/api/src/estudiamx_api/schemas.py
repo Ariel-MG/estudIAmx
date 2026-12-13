@@ -851,6 +851,7 @@ TipoContextoMaia = Literal[
     "reactivo",
     "tema",
     "ayuda_pantalla",
+    "material_personal",
 ]
 
 
@@ -885,3 +886,34 @@ class EstadoMaiaResponse(BaseModel):
     disponible: bool
     motivo: Literal["ok", "sin_proveedor", "tope_mensual", "deshabilitada"] = "ok"
     limites_turnos: dict[str, int] = Field(default_factory=dict)
+
+
+# ---------------------------------------------------------------------------
+# Material personal: PDFs privados por Aspirante (ADR 0001)
+# ---------------------------------------------------------------------------
+class MaterialPersonalOut(BaseModel):
+    id: UUID
+    nombre_archivo: str
+    tamano_bytes: int
+    estado: Literal["procesando", "listo", "error"]
+    paginas: int | None = None
+    fragmentos: int = 0
+    error: str | None = None
+    creado_at: datetime
+    procesado_at: datetime | None = None
+
+
+class MaterialPersonalListaResponse(BaseModel):
+    materiales: list[MaterialPersonalOut]
+    max_materiales: int
+    max_mb: int
+
+
+class SolicitudHiloMaterial(BaseModel):
+    """Mini-hilo de MaIA sobre un Material personal: el backend arma el contexto con los
+    fragmentos del propio Aspirante; el cliente no puede inyectar contenido de otros PDFs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    turnos: list[TurnoMaia] = Field(default_factory=list, max_length=10)
+    pregunta: str = Field(min_length=1, max_length=600)

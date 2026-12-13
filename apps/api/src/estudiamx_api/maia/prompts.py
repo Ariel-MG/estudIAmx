@@ -11,6 +11,7 @@ LIMITE_TURNOS: dict[TipoContextoMaia, int] = {
     "reactivo": 5,
     "tema": 5,
     "ayuda_pantalla": 3,
+    "material_personal": 5,
 }
 
 VOZ_SISTEMA = """Eres MaIA, dentro de estudIAmx, una app para preparar exámenes de admisión \
@@ -57,6 +58,13 @@ INSTRUCCIONES_CONTEXTO: dict[TipoContextoMaia, str] = {
         "Contexto: ayuda breve sobre cómo usar la pantalla actual. Responde en 2 a 4 "
         "líneas indicando el control o paso concreto."
     ),
+    "material_personal": (
+        "Contexto: consulta sobre el Material personal (PDF privado) del Aspirante. Responde "
+        "solo con lo que dicen los fragmentos del documento, en 2 a 4 líneas, y cita la página "
+        "como (p. N). Si los fragmentos no contienen la respuesta, dilo en una línea y sugiere "
+        "buscar otra sección del PDF. Este material es privado: no lo compares con Reactivos "
+        "del banco ni con Simulacros."
+    ),
 }
 
 GUARDIA_SIMULACRO = (
@@ -65,7 +73,10 @@ GUARDIA_SIMULACRO = (
 )
 
 
-def construir_mensajes(solicitud: SolicitudHiloMaia) -> list[dict[str, str]]:
+def construir_mensajes(
+    solicitud: SolicitudHiloMaia, *, documento: str | None = None
+) -> list[dict[str, str]]:
+    """`documento`: fragmentos del Material personal del propio Aspirante, armados en servidor."""
     ctx = solicitud.contexto
     sistema = "\n\n".join(
         parte
@@ -76,6 +87,9 @@ def construir_mensajes(solicitud: SolicitudHiloMaia) -> list[dict[str, str]]:
             f"Vista: {ctx.titulo}\nDatos de la vista (calculados por el motor):\n{ctx.detalle}"
             if ctx.detalle
             else f"Vista: {ctx.titulo}",
+            f"Fragmentos del Material personal (privado del Aspirante):\n{documento}"
+            if documento
+            else "",
         )
         if parte
     )

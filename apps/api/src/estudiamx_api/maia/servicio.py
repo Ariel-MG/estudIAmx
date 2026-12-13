@@ -44,6 +44,9 @@ class ConfigMaia:
     plazo_total_s: float = 85.0
     max_tokens_salida: int = 400
     habilitada: bool = True
+    # Contexto máximo que cabe en el modelo local (16 GB de VRAM en silver-moose). Si los
+    # mensajes lo exceden (p. ej. un PDF de Material personal grande), se usa el respaldo.
+    max_tokens_entrada_local: int = 6000
 
 
 @dataclass(frozen=True)
@@ -126,20 +129,31 @@ class MaiaService:
         return turno, limite
 
     # ------------------------------------------------------------------
-    async def responder(self, solicitud: SolicitudHiloMaia) -> AsyncIterator[EventoMaia]:
+    async def responder(
+        self, solicitud: SolicitudHiloMaia, *, documento: str | None = None
+    ) -> AsyncIterator[EventoMaia]:
         turno, limite = self.validar(solicitud)
         yield EventoMaia("inicio", {"limite_turnos": limite, "turno": turno})
+
+        mensajes = construir_mensajes(solicitud, documento=documento)
+        tokens_entrada = sum(_estimar_tokens(m["content"]) for m in mensajes)
+        excede_local = tokens_entrada > self._config.max_tokens_entrada_local
+        if excede_local:
+            logger.info(
+                "MaIA: ~%s tokens exceden la VRAM local (%s); se usa respaldo",
+                tokens_entrada,
+                self._config.max_tokens_entrada_local,
+            )
 
         disponible, motivo = await asyncio.to_thread(self.estado)
         if not disponible:
             yield _no_disponible(motivo)
             return
 
-        mensajes = construir_mensajes(solicitud)
         inicio = time.monotonic()
         limite_monotonic = inicio + self._config.plazo_total_s
 
-        if self._local is not None:
+        if self._local is not None and not excede_local:
             emitido = False
             async for evento in self._transmitir(self._local, mensajes, limite_monotonic):
                 if evento is None:
@@ -156,7 +170,7 @@ class MaiaService:
         ahora = self._reloj()
         estimado = self._config.tarifa_respaldo.costo(
             Uso(
-                tokens_entrada=sum(_estimar_tokens(m["content"]) for m in mensajes),
+                tokens_entrada=tokens_entrada,
                 tokens_salida=self._config.max_tokens_salida,
             )
         )
@@ -333,5 +347,6 @@ def crear_servicio_maia(settings: Any) -> MaiaService:
             plazo_total_s=settings.maia_plazo_total_s,
             max_tokens_salida=settings.maia_max_tokens_salida,
             habilitada=settings.maia_habilitada,
+            max_tokens_entrada_local=settings.maia_local_max_tokens_entrada,
         ),
     )

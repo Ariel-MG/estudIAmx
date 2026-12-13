@@ -35,6 +35,17 @@ class Settings(BaseSettings):
     maia_timeout_primer_fragmento_s: float = 12.0
     maia_plazo_total_s: float = 85.0
     maia_max_tokens_salida: int = 400
+    # Capacidad de contexto del modelo local (acotada por los 16 GB de VRAM de silver-moose).
+    # Si la consulta (p. ej. fragmentos de un PDF de Material personal) la excede, MaIA usa
+    # directamente el respaldo (Gemini) con el tope mensual.
+    maia_local_max_tokens_entrada: int = 6000
+
+    # --- Material personal: Storage privado de Supabase (solo backend usa la service key) ---
+    supabase_service_role_key: str | None = None
+    material_bucket: str = "material-personal"
+    material_max_mb: int = 20
+    material_max_por_aspirante: int = 20
+    material_max_tokens_contexto: int = 12000
 
     @property
     def cors_origins_list(self) -> list[str]:

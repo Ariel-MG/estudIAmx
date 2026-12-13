@@ -96,6 +96,27 @@ describe('consistencia con DESIGN.md', () => {
     expect(indexHtml).not.toMatch(/user-scalable\s*=\s*no|maximum-scale/);
   });
 
+  it('la tipografía usa la escala de tokens, sin tamaños px sueltos (§3.1)', () => {
+    expect(globalCss).not.toMatch(/font-size:\s*\d+px/);
+    expect(globalCss).not.toMatch(/line-height:\s*\d+px/);
+  });
+
+  it('el campo del mini-hilo de MaIA respeta la retícula de 4 px y el objetivo táctil', () => {
+    const bloque = globalCss.match(/\.maia-hilo__campo\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(bloque).not.toMatch(/\b(10|6|5|3)px/);
+    expect(bloque).not.toMatch(/min-height:\s*48px/);
+  });
+
+  it('el mapa de Reactivos marca respondido con un punto, no rellenando la celda (§6)', () => {
+    const respondido = globalCss.match(/\.map-cell\.answered\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(respondido).not.toMatch(/background/);
+    expect(globalCss).toMatch(/\.map-cell\.answered::after\s*\{[^}]*border-radius:\s*50%/);
+  });
+
+  it('la bandera de revisión usa ocre (§5)', () => {
+    expect(globalCss).toMatch(/\.btn\.review\s*\{[^}]*var\(--ochre/);
+  });
+
   it('el shell no impone alto mínimo que rompa landscape corto', () => {
     expect(globalCss).not.toMatch(/min-height:\s*600px/);
   });

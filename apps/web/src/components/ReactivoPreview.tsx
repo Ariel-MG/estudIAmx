@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { ReactivoItem } from '../types/reactivo';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
+import { ReactivoOpciones } from './ReactivoOpciones';
 
 interface ReactivoPreviewProps {
   reactivo: ReactivoItem;
@@ -60,32 +61,21 @@ export function ReactivoPreview({ reactivo }: ReactivoPreviewProps) {
         />
       )}
 
-      <fieldset className="reactivo-options" aria-labelledby={legendId}>
-        <legend className="visually-hidden">Opciones de respuesta</legend>
-        {reactivo.opciones.map((op) => {
-          const checked = selectedClave === op.clave;
-          let stateClass = '';
-          if (evaluated && checked) {
-            stateClass = op.clave === reactivo.respuesta_correcta ? ' correct' : ' incorrect';
-          }
-          return (
-            <label key={op.clave} className={`reactivo-choice${stateClass}`}>
-              <input
-                type="radio"
-                name={groupName}
-                value={op.clave}
-                aria-label={`Opción ${op.clave}`}
-                checked={checked}
-                onChange={() => handleSelect(op.clave)}
-              />
-              <span className="reactivo-letter">{op.clave}</span>
-              <span className="reactivo-option-text">
-                <MathContent text={op.texto_md} />
-              </span>
-            </label>
-          );
-        })}
-      </fieldset>
+      <ReactivoOpciones
+        name={groupName}
+        legendId={legendId}
+        opciones={reactivo.opciones}
+        seleccion={selectedClave}
+        onSeleccionar={handleSelect}
+        estadoDe={(clave) =>
+          evaluated && clave === selectedClave
+            ? clave === reactivo.respuesta_correcta
+              ? 'correct'
+              : 'incorrect'
+            : ''
+        }
+        textoClassName="reactivo-option-text"
+      />
 
       <div className="reactivo-actions">
         <button

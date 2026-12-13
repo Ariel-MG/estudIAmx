@@ -19,6 +19,11 @@ interface MaiaHiloProps {
   stream?: MaiaStreamFn;
   /** Texto del botón que abre el hilo; por defecto depende del contexto. */
   etiqueta?: string;
+  /**
+   * Disparador discreto (botón de texto, sin avatar) para ayudas que viven en toda vista:
+   * MaIA no tiene presencia permanente (DESIGN.md §6.1); solo aparece al pedirla.
+   */
+  discreto?: boolean;
 }
 
 interface CopiaContexto {
@@ -74,7 +79,7 @@ interface Entrada {
   completa: boolean;
 }
 
-export function MaiaHilo({ contexto, accessToken, stream, etiqueta }: MaiaHiloProps) {
+export function MaiaHilo({ contexto, accessToken, stream, etiqueta, discreto = false }: MaiaHiloProps) {
   const baseId = useId();
   const panelId = `${baseId}-panel`;
   const tituloId = `${baseId}-titulo`;
@@ -201,6 +206,21 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta }: MaiaHiloPr
     setBorrador('');
     setAnuncio('');
     requestAnimationFrame(() => disparadorRef.current?.focus());
+  }
+
+  if (!abierto && discreto) {
+    return (
+      <button
+        ref={disparadorRef}
+        type="button"
+        className="btn text maia-disparador maia-disparador--discreto"
+        aria-expanded="false"
+        aria-controls={panelId}
+        onClick={abrir}
+      >
+        {etiqueta ?? copia.disparador}
+      </button>
+    );
   }
 
   if (!abierto) {

@@ -1257,9 +1257,9 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(document.querySelector('.stimulus-svg svg')).not.toBeNull();
 
     // 5 incisos UAM
-    expect(screen.getByRole('radio', { name: 'Opción E' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Opción E\b/ })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
     await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
 
     expect(await screen.findByText('Correcto.')).toBeInTheDocument();
@@ -1299,7 +1299,7 @@ describe('estudIAmx Web Shell & Auth', () => {
     await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
     await user.click(await screen.findByRole('button', { name: 'Iniciar práctica en modo foco' }));
 
-    await user.click(await screen.findByRole('radio', { name: 'Opción B' }));
+    await user.click(await screen.findByRole('radio', { name: /^Opción B\b/ }));
     await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
 
     expect(
@@ -1367,7 +1367,7 @@ describe('estudIAmx Web Shell & Auth', () => {
     await user.click(screen.getByRole('button', { name: 'No la sé / Saltar' }));
     expect(await screen.findByText('2 de 2')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
     await user.click(screen.getByRole('button', { name: 'Finalizar bloque' }));
 
     expect(await screen.findByRole('heading', { name: 'Resumen del mini-bloque' })).toBeInTheDocument();
@@ -1395,7 +1395,7 @@ describe('estudIAmx Web Shell & Auth', () => {
     await user.click(await screen.findByRole('button', { name: 'Práctica' }));
     await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
     await user.click(await screen.findByRole('button', { name: 'Iniciar práctica en modo foco' }));
-    await user.click(await screen.findByRole('radio', { name: 'Opción B' }));
+    await user.click(await screen.findByRole('radio', { name: /^Opción B\b/ }));
     await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
 
     await user.click(await screen.findByRole('button', { name: 'Error de lectura / trampa' }));
@@ -1421,7 +1421,7 @@ describe('estudIAmx Web Shell & Auth', () => {
     await user.click(screen.getByRole('button', { name: /Repasar pendientes \(1\)/i }));
     expect(await screen.findByText('Variación equivalente')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
     await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
     expect(await screen.findByText('Superada.')).toBeInTheDocument();
   });
@@ -1444,9 +1444,12 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(document.querySelector('.shell-app.focus')).not.toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Marcar para revisar' }));
-    expect(screen.getByRole('button', { name: 'Marcado para revisar' })).toBeInTheDocument();
+    const bandera = screen.getByRole('button', { name: 'Marcado para revisar' });
+    // Revisión es ocre (DESIGN §5/§6), nunca la acción primaria azul.
+    expect(bandera).toHaveClass('review');
+    expect(bandera).not.toHaveClass('primary');
 
-    await user.click(screen.getByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
     await user.click(screen.getByRole('button', { name: 'Pausa de emergencia' }));
     expect(await screen.findByText('Pausa de emergencia registrada')).toBeInTheDocument();
 
@@ -1456,6 +1459,8 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(await screen.findByRole('heading', { name: 'Resumen del Simulacro' })).toBeInTheDocument();
     expect(screen.getByText('61.4')).toBeInTheDocument();
     expect(screen.getByText(/Pausas de emergencia registradas: 1/i)).toBeInTheDocument();
+    expect(screen.getByText('Entradas de error')).toBeInTheDocument();
+    expect(screen.queryByText('Enviados a Cuaderno')).toBeNull();
   });
 
   it('muestra Patrones de fallo activos/resueltos y confirmación explícita de revisión estructural', async () => {
@@ -1472,6 +1477,8 @@ describe('estudIAmx Web Shell & Auth', () => {
       await screen.findByText(/Se intercalaron bloques de Álgebra con Física/i),
     ).toBeInTheDocument();
     expect(screen.getByText('Requiere confirmación')).toBeInTheDocument();
+    // La propuesta vive dentro de la tarjeta de Reajuste: sin tarjeta anidada.
+    expect(document.querySelector('.card .card')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Confirmar cambios' }));
     expect(apiClient.confirmarRevisionEstructural).toHaveBeenCalledWith(
@@ -1510,10 +1517,10 @@ describe('estudIAmx Web Shell & Auth', () => {
 
     render(<App authClient={authClient} apiClient={apiClient} />);
 
-    // Ayuda breve anclada al encabezado de la vista; sin burbuja flotante
-    expect(
-      await screen.findByRole('button', { name: '¿Cómo uso esta pantalla?' }),
-    ).toBeInTheDocument();
+    // Ayuda breve anclada al encabezado de la vista, discreta y bajo demanda; sin burbuja flotante
+    const ayuda = await screen.findByRole('button', { name: '¿Cómo uso esta pantalla?' });
+    expect(ayuda).toHaveClass('text');
+    expect(ayuda.querySelector('img')).toBeNull();
     expect(document.querySelector('.maia-flotante, [class*="bubble"]')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Práctica' }));
@@ -1524,7 +1531,7 @@ describe('estudIAmx Web Shell & Auth', () => {
     // En Foco no hay ayuda de pantalla; la duda sobre el Reactivo aparece tras verificar
     expect(screen.queryByRole('button', { name: '¿Cómo uso esta pantalla?' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Preguntar a MaIA sobre este paso/i })).toBeNull();
-    await user.click(screen.getByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
     await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
     await user.click(
       await screen.findByRole('button', { name: /Preguntar a MaIA sobre este paso/i }),

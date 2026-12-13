@@ -178,6 +178,18 @@ svg {
   border-color: var(--accent-pressed);
 }
 
+/* Marcado para revisión: ocre, nunca la acción primaria (DESIGN.md §5) */
+.btn.review {
+  background: var(--ochre-soft);
+  border-color: var(--ochre);
+  color: var(--ochre);
+}
+
+.btn.review:hover:not(:disabled) {
+  background: var(--ochre-soft);
+  border-color: var(--ink);
+}
+
 .btn.text {
   background: transparent;
   border-color: transparent;
@@ -965,8 +977,20 @@ svg {
 }
 
 .map-cell.answered {
-  background: var(--accent-soft);
   border-color: var(--accent);
+}
+
+/* Respondido = punto (DESIGN.md §6 ReactivoMap); la celda no se rellena. */
+.map-cell.answered::after {
+  content: "";
+  position: absolute;
+  bottom: var(--space-4);
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .map-cell[aria-current="true"] {
@@ -1080,8 +1104,8 @@ svg {
   }
 
   .detail-header h1 {
-    font-size: 28px;
-    line-height: 36px;
+    font-size: var(--type-h2-size);
+    line-height: var(--type-h2-line);
     overflow-wrap: anywhere;
   }
 }
@@ -1110,6 +1134,15 @@ svg {
   .map-cell.marked::before {
     forced-color-adjust: none;
     background: Mark;
+  }
+
+  .map-cell.answered::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .btn.review {
+    border: 2px solid Highlight;
   }
 }
 
@@ -1295,8 +1328,8 @@ svg {
   width: 100%;
   min-block-size: 3lh;
   max-block-size: 8lh;
-  min-height: 48px;
-  padding: 10px var(--space-12);
+  min-height: var(--tap-target);
+  padding: var(--space-8) var(--space-12);
   font-size: max(1rem, 1em);
   line-height: 1.4;
   background: var(--sheet);
@@ -1340,6 +1373,18 @@ svg {
 .detail-header > .maia-disparador,
 .detail-header > .maia-hilo {
   margin-top: var(--space-12);
+}
+
+/* Ayuda de pantalla bajo demanda: discreta, sin avatar ni peso de acción. */
+.maia-disparador--discreto {
+  margin-inline-start: calc(-1 * var(--space-16));
+  font-weight: 500;
+}
+
+/* Propuesta de revisión estructural dentro de la tarjeta de Reajuste (sin anidar tarjetas). */
+.revision-propuesta {
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--divider);
 }
 
 /* ------------------------------------------------------------------

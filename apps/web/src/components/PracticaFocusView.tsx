@@ -18,6 +18,7 @@ import {
 import { FichaConceptoCard } from './FichaConceptoCard';
 import { MaiaHilo } from './MaiaHilo';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
+import { ReactivoOpciones } from './ReactivoOpciones';
 
 interface PracticaFocusViewProps {
   accessToken: string;
@@ -482,33 +483,21 @@ export function PracticaFocusView({
             />
           )}
 
-          <fieldset className="reactivo-options" aria-labelledby={legendId}>
-            <legend className="visually-hidden">Opciones de respuesta</legend>
-            {reactivo.opciones.map((op) => {
-              const checked = selectedClave === op.clave;
-              let stateClass = '';
-              if (feedback && checked) {
-                stateClass = feedback.es_correcto ? ' correct' : ' incorrect';
-              }
-              return (
-                <label key={op.clave} className={`reactivo-choice${stateClass}`}>
-                  <input
-                    type="radio"
-                    name={radioGroupName}
-                    value={op.clave}
-                    aria-label={`Opción ${op.clave}`}
-                    checked={checked}
-                    disabled={canAdvance}
-                    onChange={() => setSelectedClave(op.clave)}
-                  />
-                  <span className="reactivo-letter">{op.clave}</span>
-                  <span>
-                    <MathContent text={op.texto_md} />
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
+          <ReactivoOpciones
+            name={radioGroupName}
+            legendId={legendId}
+            opciones={reactivo.opciones}
+            seleccion={selectedClave}
+            onSeleccionar={setSelectedClave}
+            deshabilitado={canAdvance}
+            estadoDe={(clave) =>
+              feedback && clave === selectedClave
+                ? feedback.es_correcto
+                  ? 'correct'
+                  : 'incorrect'
+                : ''
+            }
+          />
 
           <div className="reactivo-actions">
             {!canAdvance ? (

@@ -14,6 +14,7 @@ import {
 } from '../types/errores';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
 import { PatronesAjustesPanel } from './PatronesAjustesPanel';
+import { ReactivoOpciones } from './ReactivoOpciones';
 
 interface CuadernoErroresViewProps {
   accessToken: string;
@@ -244,33 +245,21 @@ export function CuadernoErroresView({
             />
           )}
 
-          <fieldset className="reactivo-options" aria-labelledby={legendId}>
-            <legend className="visually-hidden">Opciones de respuesta</legend>
-            {item.reactivo.opciones.map((op) => {
-              const checked = selectedClave === op.clave;
-              let stateClass = '';
-              if (repasoFeedback && checked) {
-                stateClass = repasoFeedback.es_correcto ? ' correct' : ' incorrect';
-              }
-              return (
-                <label key={op.clave} className={`reactivo-choice${stateClass}`}>
-                  <input
-                    type="radio"
-                    name={radioGroupName}
-                    value={op.clave}
-                    aria-label={`Opción ${op.clave}`}
-                    checked={checked}
-                    disabled={Boolean(repasoFeedback)}
-                    onChange={() => setSelectedClave(op.clave)}
-                  />
-                  <span className="reactivo-letter">{op.clave}</span>
-                  <span>
-                    <MathContent text={op.texto_md} />
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
+          <ReactivoOpciones
+            name={radioGroupName}
+            legendId={legendId}
+            opciones={item.reactivo.opciones}
+            seleccion={selectedClave}
+            onSeleccionar={setSelectedClave}
+            deshabilitado={Boolean(repasoFeedback)}
+            estadoDe={(clave) =>
+              repasoFeedback && clave === selectedClave
+                ? repasoFeedback.es_correcto
+                  ? 'correct'
+                  : 'incorrect'
+                : ''
+            }
+          />
 
           <div className="reactivo-actions">
             {!repasoFeedback ? (

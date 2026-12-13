@@ -115,7 +115,7 @@ export function PatronesAjustesPanel({
                       `Materia: ${p.materia_nombre ?? 'sin dato'}`,
                       `Tema: ${p.tema_nombre ?? 'toda la Materia'}`,
                       `Razón: ${p.razon}`,
-                      `Errores registrados: ${p.conteo_errores}`,
+                      `Entradas de error: ${p.conteo_errores}`,
                       `Intervención del motor: ${p.intervencion_texto}`,
                       `Detectado: ${p.detectado_at}`,
                     ].join('\n'),
@@ -184,19 +184,25 @@ export function PatronesAjustesPanel({
 
       {notice && (
         <div className="notice-box success" role="status">
-          {notice}
+          {notice.split('\n').map((linea) => (
+            <p key={linea}>{linea}</p>
+          ))}
         </div>
       )}
 
       {data.ultimo_micro_ajuste && (
         <div className="notice-box info">
-          <strong>Último micro-ajuste semanal: </strong>
-          {data.ultimo_micro_ajuste.resumen_lineas}
+          <p>
+            <strong>Último micro-ajuste semanal</strong>
+          </p>
+          {data.ultimo_micro_ajuste.resumen_lineas.split('\n').map((linea) => (
+            <p key={linea}>{linea}</p>
+          ))}
         </div>
       )}
 
       {data.revision_estructural_pendiente && (
-        <div className="card detail-grid">
+        <div className="revision-propuesta detail-grid">
           <div className="detail-topbar">
             <h4>Propuesta de revisión estructural</h4>
             <span className="state-badge pending">Requiere confirmación</span>

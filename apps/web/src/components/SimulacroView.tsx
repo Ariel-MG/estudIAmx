@@ -7,6 +7,7 @@ import {
   SimulacroHistorialItem,
 } from '../types/simulacro';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
+import { ReactivoOpciones } from './ReactivoOpciones';
 
 interface SimulacroViewProps {
   accessToken: string;
@@ -293,7 +294,7 @@ export function SimulacroView({ accessToken, apiClient, onFocusChange }: Simulac
                 <span className="caption">{reactivo.materia_nombre}</span>
                 <button
                   type="button"
-                  className={`btn${isFlagged ? ' primary' : ''}`}
+                  className={`btn${isFlagged ? ' review' : ''}`}
                   onClick={() => handleToggleFlag(reactivo.id)}
                 >
                   {isFlagged ? 'Marcado para revisar' : 'Marcar para revisar'}
@@ -324,28 +325,13 @@ export function SimulacroView({ accessToken, apiClient, onFocusChange }: Simulac
                 />
               )}
 
-              <fieldset className="reactivo-options" aria-labelledby={legendId}>
-                <legend className="visually-hidden">Opciones de respuesta</legend>
-                {reactivo.opciones.map((op) => {
-                  const checked = respuestas[reactivo.id] === op.clave;
-                  return (
-                    <label key={op.clave} className="reactivo-choice">
-                      <input
-                        type="radio"
-                        name={radioGroupName}
-                        value={op.clave}
-                        aria-label={`Opción ${op.clave}`}
-                        checked={checked}
-                        onChange={() => handleSelectAnswer(reactivo.id, op.clave)}
-                      />
-                      <span className="reactivo-letter">{op.clave}</span>
-                      <span>
-                        <MathContent text={op.texto_md} />
-                      </span>
-                    </label>
-                  );
-                })}
-              </fieldset>
+              <ReactivoOpciones
+                name={radioGroupName}
+                legendId={legendId}
+                opciones={reactivo.opciones}
+                seleccion={respuestas[reactivo.id]}
+                onSeleccionar={(clave) => handleSelectAnswer(reactivo.id, clave)}
+              />
 
               <div className="detail-topbar">
                 <button
@@ -427,15 +413,26 @@ export function SimulacroView({ accessToken, apiClient, onFocusChange }: Simulac
             </div>
             {result.puntaje_ponderado !== null && (
               <div className="metric-item">
-                <dt className="caption">Puntaje ponderado</dt>
+                <dt className="caption">
+                  {result.detalle_ponderacion?.ponderacion_aplicada === false
+                    ? 'Puntaje del examen'
+                    : 'Puntaje ponderado'}
+                </dt>
                 <dd className="metric-value">{result.puntaje_ponderado}</dd>
               </div>
             )}
             <div className="metric-item">
-              <dt className="caption">Enviados a Cuaderno</dt>
+              <dt className="caption">Entradas de error</dt>
               <dd className="metric-value">{result.errores_enviados_cuaderno}</dd>
             </div>
           </dl>
+
+          {result.detalle_ponderacion?.ponderacion_aplicada === false && (
+            <p className="caption">
+              Sin promedio de bachillerato en tu Entrevista inicial: se muestra solo el puntaje del
+              examen, sin la ponderación oficial.
+            </p>
+          )}
 
           {result.pausas_emergencia.length > 0 && (
             <p className="caption tabular-num">

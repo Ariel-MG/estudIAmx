@@ -232,6 +232,7 @@ export function CuentaShell({
             {!inFocusMode && (
               <MaiaHilo
                 key={selectedItem.id}
+                discreto
                 accessToken={accessToken}
                 stream={apiClient.streamMaiaHilo}
                 contexto={{

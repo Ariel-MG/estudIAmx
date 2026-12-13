@@ -9,6 +9,7 @@ import {
 } from '../types/diagnostico';
 import { MaiaHilo } from './MaiaHilo';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
+import { ReactivoOpciones } from './ReactivoOpciones';
 
 interface DiagnosticoViewProps {
   accessToken: string;
@@ -210,25 +211,13 @@ export function DiagnosticoView({ accessToken, apiClient }: DiagnosticoViewProps
             />
           )}
 
-          <fieldset className="reactivo-options" aria-labelledby={legendId}>
-            <legend className="visually-hidden">Opciones de respuesta</legend>
-            {reactivo.opciones.map((op) => (
-              <label key={op.clave} className="reactivo-choice">
-                <input
-                  type="radio"
-                  name={radioGroupName}
-                  value={op.clave}
-                  aria-label={`Opción ${op.clave}`}
-                  checked={selectedChoice === op.clave}
-                  onChange={() => setSelectedChoice(op.clave)}
-                />
-                <span className="reactivo-letter">{op.clave}</span>
-                <span>
-                  <MathContent text={op.texto_md} />
-                </span>
-              </label>
-            ))}
-          </fieldset>
+          <ReactivoOpciones
+            name={radioGroupName}
+            legendId={legendId}
+            opciones={reactivo.opciones}
+            seleccion={selectedChoice}
+            onSeleccionar={setSelectedChoice}
+          />
 
           <div className="detail-topbar">
             <button

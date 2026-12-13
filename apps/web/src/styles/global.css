@@ -1754,6 +1754,10 @@ dialog.focus-guard::backdrop {
   gap: var(--space-8);
 }
 
+.focus-paused .badge-row {
+  align-items: center;
+}
+
 /* Simulacro y Patrones (DESIGN.md §5 y §6) */
 .ico-sm {
   width: 16px;

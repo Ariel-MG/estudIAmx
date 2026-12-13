@@ -1169,6 +1169,65 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(selectedRow).toHaveFocus();
   });
 
+  it('muestra etiquetas cortas de una palabra en el rail conservando el nombre completo en aria-label', async () => {
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    const expected: Array<[string, string]> = [
+      ['Plan de estudio', 'Plan'],
+      ['Práctica', 'Práctica'],
+      ['Cuaderno de errores', 'Errores'],
+      ['Material personal', 'Material'],
+    ];
+
+    for (const [fullName, shortCaption] of expected) {
+      const btn = await screen.findByRole('button', { name: fullName });
+      expect(btn).toHaveAttribute('aria-label', fullName);
+      expect(btn.querySelector('.nav-caption')?.textContent).toBe(shortCaption);
+    }
+  });
+
+  it('oculta la columna maestra y el botón Lista en destinos de un solo ítem, y los conserva en destinos con múltiples ítems', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await screen.findByRole('button', { name: 'Plan de estudio' });
+
+    // Plan de estudio (3 ítems): conserva maestro y botón Lista
+    expect(document.querySelector('.master')).not.toBeNull();
+    expect(document.querySelector('.shell-app')).not.toHaveClass('no-master');
+    expect(screen.getByRole('button', { name: 'Lista' })).toBeInTheDocument();
+
+    // Cuaderno de errores (1 ítem): oculta maestro y botón Lista, marca .no-master
+    await user.click(screen.getByRole('button', { name: 'Cuaderno de errores' }));
+    expect(document.querySelector('.master')).toBeNull();
+    expect(document.querySelector('.shell-app')).toHaveClass('no-master');
+    expect(screen.queryByRole('button', { name: 'Lista' })).not.toBeInTheDocument();
+
+    // Práctica (3 ítems): vuelve a mostrar maestro y botón Lista
+    await user.click(screen.getByRole('button', { name: 'Práctica' }));
+    expect(document.querySelector('.master')).not.toBeNull();
+    expect(document.querySelector('.shell-app')).not.toHaveClass('no-master');
+    expect(screen.getByRole('button', { name: 'Lista' })).toBeInTheDocument();
+
+    // Material personal (1 ítem): oculta maestro y botón Lista, marca .no-master
+    await user.click(screen.getByRole('button', { name: 'Material personal' }));
+    expect(document.querySelector('.master')).toBeNull();
+    expect(document.querySelector('.shell-app')).toHaveClass('no-master');
+    expect(screen.queryByRole('button', { name: 'Lista' })).not.toBeInTheDocument();
+  });
+
   it('muestra Plan de estudio en 4 Fases y Calendario semanal diferenciando Componentes prácticos protegidos', async () => {
     const authClient = createMockAuthClient({
       accessToken: 'valid-token',
@@ -1693,6 +1752,20 @@ describe('Auditoría de accesibilidad (ticket 11)', () => {
     for (const dest of rail) {
       await user.click(screen.getByRole('button', { name: dest }));
       const rows = Array.from(document.querySelectorAll<HTMLButtonElement>('.master-list .listitem'));
+      if (rows.length === 0) {
+        await waitFor(() => expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1));
+        // Deja resolver cargas asíncronas de la vista.
+        await new Promise((r) => setTimeout(r, 0));
+        expect({ dest, item: 'single', problems: auditSemantics() }).toEqual({
+          dest,
+          item: 'single',
+          problems: [],
+        });
+        expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+        expect(screen.getByRole('main')).toBeInTheDocument();
+        expect(document.querySelector('.master')).toBeNull();
+        continue;
+      }
       for (let i = 0; i < rows.length; i += 1) {
         const fresh = Array.from(document.querySelectorAll<HTMLButtonElement>('.master-list .listitem'));
         await user.click(fresh[i]);

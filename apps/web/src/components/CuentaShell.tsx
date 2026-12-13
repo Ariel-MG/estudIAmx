@@ -61,6 +61,7 @@ export function CuentaShell({
 
   const activeDest =
     DESTINATIONS.find((dest) => dest.id === activeDestId) ?? DESTINATIONS[0];
+  const hasMaster = activeDest.items.length > 1;
   const selectedItemId = selectedItemByDest[activeDest.id];
   const selectedItem =
     activeDest.items.find((item) => item.id === selectedItemId) ?? activeDest.items[0];
@@ -115,7 +116,7 @@ export function CuentaShell({
 
   return (
     <div
-      className={`shell-app${showMaster ? ' show-master' : ''}${inFocusMode ? ' focus' : ''}`}
+      className={`shell-app${hasMaster ? '' : ' no-master'}${showMaster && hasMaster ? ' show-master' : ''}${inFocusMode ? ' focus' : ''}`}
     >
       <a href="#main-detail" className="skip-link visually-hidden">
         Ir al contenido principal
@@ -141,7 +142,7 @@ export function CuentaShell({
                     onClick={() => handleSelectDestination(dest.id)}
                   >
                     <Icon name={DESTINATION_ICONS[dest.id]} />
-                    <span className="nav-caption">{dest.label}</span>
+                    <span className="nav-caption">{dest.shortLabel}</span>
                   </button>
                 </li>
               );
@@ -174,55 +175,59 @@ export function CuentaShell({
         </div>
       </aside>
 
-      <section ref={masterRef} className="master" aria-label={`Lista de ${activeDest.label}`}>
-        <div className="master-header">
-          <div className="master-header-top">
-            <h2>{activeDest.heading}</h2>
-            <span className="caption tabular-num">{activeDest.items.length}</span>
+      {hasMaster && (
+        <section ref={masterRef} className="master" aria-label={`Lista de ${activeDest.label}`}>
+          <div className="master-header">
+            <div className="master-header-top">
+              <h2>{activeDest.heading}</h2>
+              <span className="caption tabular-num">{activeDest.items.length}</span>
+            </div>
+            <p className="caption">{activeDest.description}</p>
           </div>
-          <p className="caption">{activeDest.description}</p>
-        </div>
 
-        <ul className="master-list">
-          {activeDest.items.map((item) => {
-            const isSelected = item.id === selectedItem.id;
-            return (
-              <li key={item.id}>
-                <button
-                  ref={(el) => {
-                    rowRefs.current[item.id] = el;
-                  }}
-                  type="button"
-                  className="listitem"
-                  aria-current={isSelected ? 'true' : undefined}
-                  onClick={() => handleSelectItem(item.id)}
-                >
-                  <span className="listitem-row-top">
-                    <span className="listitem-title">{item.title}</span>
-                    <span className={`state-badge ${item.statusKind}`}>
-                      {item.statusLabel}
+          <ul className="master-list">
+            {activeDest.items.map((item) => {
+              const isSelected = item.id === selectedItem.id;
+              return (
+                <li key={item.id}>
+                  <button
+                    ref={(el) => {
+                      rowRefs.current[item.id] = el;
+                    }}
+                    type="button"
+                    className="listitem"
+                    aria-current={isSelected ? 'true' : undefined}
+                    onClick={() => handleSelectItem(item.id)}
+                  >
+                    <span className="listitem-row-top">
+                      <span className="listitem-title">{item.title}</span>
+                      <span className={`state-badge ${item.statusKind}`}>
+                        {item.statusLabel}
+                      </span>
                     </span>
-                  </span>
-                  <span className="listitem-sub">{item.subtitle}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+                    <span className="listitem-sub">{item.subtitle}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <main id="main-detail" ref={mainRef} className="detail" tabIndex={-1}>
         <div className="detail-inner">
           <div className="detail-header detail-header--horizontal">
             <div className="detail-header-title">
-              <button
-                type="button"
-                className="btn compact-back"
-                onClick={handleCompactBack}
-              >
-                <Icon name="back" />
-                <span>Lista</span>
-              </button>
+              {hasMaster && (
+                <button
+                  type="button"
+                  className="btn compact-back"
+                  onClick={handleCompactBack}
+                >
+                  <Icon name="back" />
+                  <span>Lista</span>
+                </button>
+              )}
               <h1>{selectedItem.title}</h1>
               <p className="muted">{selectedItem.subtitle}</p>
             </div>

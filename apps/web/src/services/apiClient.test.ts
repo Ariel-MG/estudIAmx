@@ -106,4 +106,45 @@ describe('createApiClient', () => {
     expect(examen.total_reactivos).toBe(120);
     expect(materias[0].examenes_que_la_comparten).toEqual(['UNAM Área 4']);
   });
+
+  it('fetches and saves /api/v1/entrevista with Bearer token', async () => {
+    const mockEntrevista = {
+      completada: false,
+      cuota_practica_semanal_min: 0,
+      promedio_bachillerato: null,
+      contexto_abierto: null,
+      tiene_componentes_practicos: false,
+      objetivos: [],
+      disponibilidad: [],
+      autopercepcion: [],
+    };
+    const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'GET') {
+        return new Response(JSON.stringify(mockEntrevista), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ...mockEntrevista, completada: true }), { status: 200 });
+    });
+
+    const client = createApiClient('http://localhost:8000', fetchMock);
+    const loaded = await client.getEntrevista('tok-ent');
+    expect(loaded.completada).toBe(false);
+
+    const saved = await client.saveEntrevista('tok-ent', {
+      cuota_practica_semanal_min: 120,
+      promedio_bachillerato: 8.7,
+      contexto_abierto: 'Turnos en cafetería',
+      objetivos: [{ carrera_id: 'car-1', prioridad: 'principal' }],
+      disponibilidad: [{ dia_semana: 0, tipo_ranura: 'corta', duracion_minutos: 25, cantidad_ranuras: 1 }],
+      autopercepcion: [{ materia_id: 'mat-1', nivel: 'regular' }],
+    });
+    expect(saved.completada).toBe(true);
+    expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:8000/api/v1/entrevista', {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bearer tok-ent',
+        'Content-Type': 'application/json',
+      },
+      body: expect.stringContaining('"promedio_bachillerato":8.7'),
+    });
+  });
 });

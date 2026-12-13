@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import UUID
 
+import psycopg
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -22,6 +23,8 @@ from estudiamx_api.schemas import (
     AspiranteProfile,
     AspiranteUpdate,
     CarreraOut,
+    EntrevistaResponse,
+    EntrevistaUpsertRequest,
     ExamenDetalleOut,
     HealthResponse,
     InstitucionOut,
@@ -197,6 +200,40 @@ def create_app(
         repo: Annotated[AspiranteRepository, Depends(get_repository)],
     ) -> list[MateriaTaxonomiaOut]:
         return repo.list_materias_taxonomia()
+
+    @app.get(
+        "/api/v1/entrevista",
+        response_model=EntrevistaResponse,
+        tags=["entrevista"],
+    )
+    def get_entrevista(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> EntrevistaResponse:
+        return repo.get_entrevista(claims.sub)
+
+    @app.put(
+        "/api/v1/entrevista",
+        response_model=EntrevistaResponse,
+        tags=["entrevista"],
+    )
+    def put_entrevista(
+        payload: EntrevistaUpsertRequest,
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> EntrevistaResponse:
+        try:
+            return repo.upsert_entrevista(
+                aspirante_id=claims.sub,
+                email=claims.email,
+                payload=payload,
+                default_nombre=claims.nombre_sugerido,
+            )
+        except psycopg.errors.ForeignKeyViolation as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Alguna Carrera o Materia indicada no existe en el catálogo oficial.",
+            ) from exc
 
     return app
 

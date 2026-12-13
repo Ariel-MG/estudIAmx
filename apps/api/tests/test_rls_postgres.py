@@ -323,6 +323,7 @@ def test_fastapi_with_postgres_repository_end_to_end(migrated_postgres: str) -> 
         "nombre": None,
         "tema_preferido": "claro",
         "rol": "aspirante",
+        "entrevista_completada": False,
     }
 
     patch_res = client.patch(

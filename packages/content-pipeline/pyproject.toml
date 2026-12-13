@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "estudiamx-content"
+version = "0.1.0"
+description = "Pipeline offline de verificación en 3 capas y generador de contenido verificado para estudIAmx"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.9.0,<3.0.0",
+    "sympy>=1.13.0,<2.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<9.0.0",
+    "ruff>=0.7.0,<1.0.0",
+    "psycopg[binary]>=3.2.0,<4.0.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/estudiamx_content"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra -q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]

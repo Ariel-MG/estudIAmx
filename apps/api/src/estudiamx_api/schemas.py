@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 TemaPreferido = Literal["claro", "oscuro"]
 DatabaseHealthStatus = Literal["ok", "error", "unconfigured"]
+PrioridadObjetivo = Literal["principal", "secundario"]
+EstadoObjetivo = Literal["activo", "pausado", "presentado", "retirado"]
+TipoRanura = Literal["corta", "larga"]
+NivelAutopercepcion = Literal["fuerte", "regular", "en_cero"]
 
 
 class HealthResponse(BaseModel):
@@ -20,6 +25,7 @@ class AspiranteProfile(BaseModel):
     nombre: str | None = None
     tema_preferido: TemaPreferido = "claro"
     rol: str = "aspirante"
+    entrevista_completada: bool = False
 
 
 class AspiranteUpdate(BaseModel):
@@ -102,3 +108,98 @@ class MateriaTaxonomiaOut(BaseModel):
     nombre: str
     examenes_que_la_comparten: list[str]
     temas: list[TemaTaxonomiaOut]
+
+
+class ObjetivoAdmisionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    carrera_id: UUID
+    prioridad: PrioridadObjetivo
+    estado: EstadoObjetivo = "activo"
+    ventana_inicio: date | None = None
+    ventana_fin: date | None = None
+    fecha_examen_estimada: date | None = None
+
+
+class DisponibilidadInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dia_semana: int = Field(ge=0, le=6)
+    tipo_ranura: TipoRanura
+    duracion_minutos: int
+    cantidad_ranuras: int = Field(default=1, ge=0, le=12)
+
+    @model_validator(mode="after")
+    def validate_duracion_por_tipo(self) -> DisponibilidadInput:
+        if self.tipo_ranura == "corta" and not (20 <= self.duracion_minutos <= 30):
+            raise ValueError("Las ranuras cortas deben durar entre 20 y 30 minutos.")
+        if self.tipo_ranura == "larga" and not (45 <= self.duracion_minutos <= 90):
+            raise ValueError("Las ranuras largas deben durar entre 45 y 90 minutos.")
+        return self
+
+
+class AutopercepcionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    materia_id: UUID
+    nivel: NivelAutopercepcion
+
+
+class EntrevistaUpsertRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cuota_practica_semanal_min: int = Field(default=0, ge=0, le=2400)
+    promedio_bachillerato: float | None = Field(default=None, ge=6.0, le=10.0)
+    contexto_abierto: str | None = Field(default=None, max_length=2000)
+    objetivos: list[ObjetivoAdmisionInput]
+    disponibilidad: list[DisponibilidadInput] = Field(default_factory=list)
+    autopercepcion: list[AutopercepcionInput] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_objetivos(self) -> EntrevistaUpsertRequest:
+        activos = [obj for obj in self.objetivos if obj.estado == "activo"]
+        if not activos:
+            raise ValueError("Debes registrar al menos un Objetivo de admisión activo.")
+        seen: set[UUID] = set()
+        for obj in self.objetivos:
+            if obj.carrera_id in seen:
+                raise ValueError("No puedes repetir la misma Carrera en tus Objetivos de admisión.")
+            seen.add(obj.carrera_id)
+        return self
+
+
+class ObjetivoAdmisionOut(BaseModel):
+    id: UUID
+    carrera_id: UUID
+    carrera_nombre: str
+    institucion_nombre: str
+    area_nombre: str
+    prioridad: PrioridadObjetivo
+    estado: EstadoObjetivo
+    ventana_inicio: date | None = None
+    ventana_fin: date | None = None
+    fecha_examen_estimada: date | None = None
+
+
+class DisponibilidadOut(BaseModel):
+    dia_semana: int
+    tipo_ranura: TipoRanura
+    duracion_minutos: int
+    cantidad_ranuras: int
+
+
+class AutopercepcionOut(BaseModel):
+    materia_id: UUID
+    materia_nombre: str
+    nivel: NivelAutopercepcion
+
+
+class EntrevistaResponse(BaseModel):
+    completada: bool = False
+    cuota_practica_semanal_min: int = 0
+    promedio_bachillerato: float | None = None
+    contexto_abierto: str | None = None
+    tiene_componentes_practicos: bool = False
+    objetivos: list[ObjetivoAdmisionOut] = Field(default_factory=list)
+    disponibilidad: list[DisponibilidadOut] = Field(default_factory=list)
+    autopercepcion: list[AutopercepcionOut] = Field(default_factory=list)

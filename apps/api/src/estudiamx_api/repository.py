@@ -10,12 +10,17 @@ from estudiamx_api.schemas import (
     AreaDivisionOut,
     AspiranteProfile,
     AspiranteUpdate,
+    AutopercepcionOut,
     CarreraOut,
     ComponentePracticoOut,
     DatabaseHealthStatus,
+    DisponibilidadOut,
+    EntrevistaResponse,
+    EntrevistaUpsertRequest,
     ExamenDetalleOut,
     InstitucionOut,
     MateriaTaxonomiaOut,
+    ObjetivoAdmisionOut,
     SeccionMateriaOut,
     SeccionTeoricaOut,
     TemaTaxonomiaOut,
@@ -51,6 +56,16 @@ class AspiranteRepository(Protocol):
     def get_examen_by_carrera(self, carrera_id: UUID) -> ExamenDetalleOut | None: ...
 
     def list_materias_taxonomia(self) -> list[MateriaTaxonomiaOut]: ...
+
+    def get_entrevista(self, aspirante_id: UUID) -> EntrevistaResponse: ...
+
+    def upsert_entrevista(
+        self,
+        aspirante_id: UUID,
+        email: str,
+        payload: EntrevistaUpsertRequest,
+        default_nombre: str | None = None,
+    ) -> EntrevistaResponse: ...
 
     def close(self) -> None: ...
 
@@ -130,6 +145,25 @@ class InMemoryAspiranteRepository:
     def list_materias_taxonomia(self) -> list[MateriaTaxonomiaOut]:
         return []
 
+    def get_entrevista(self, _aspirante_id: UUID) -> EntrevistaResponse:
+        return EntrevistaResponse()
+
+    def upsert_entrevista(
+        self,
+        aspirante_id: UUID,
+        email: str,
+        payload: EntrevistaUpsertRequest,
+        default_nombre: str | None = None,
+    ) -> EntrevistaResponse:
+        profile = self.get_or_create_aspirante(aspirante_id, email, default_nombre)
+        self._aspirantes[aspirante_id] = profile.model_copy(update={"entrevista_completada": True})
+        return EntrevistaResponse(
+            completada=True,
+            cuota_practica_semanal_min=payload.cuota_practica_semanal_min,
+            promedio_bachillerato=payload.promedio_bachillerato,
+            contexto_abierto=payload.contexto_abierto,
+        )
+
     def close(self) -> None:
         return None
 
@@ -166,6 +200,18 @@ class PostgresAspiranteRepository:
             row = cur.fetchone()
             return bool(row and row[0])
 
+    def _is_entrevista_completada(self, cur: psycopg.Cursor, aspirante_id: UUID) -> bool:
+        cur.execute("SELECT to_regclass('public.entrevista_inicial')")
+        exists_row = cur.fetchone()
+        if not exists_row or exists_row[0] is None:
+            return False
+        cur.execute(
+            "SELECT completada FROM public.entrevista_inicial WHERE aspirante_id = %s",
+            (aspirante_id,),
+        )
+        row = cur.fetchone()
+        return bool(row and row[0])
+
     def get_or_create_aspirante(
         self,
         aspirante_id: UUID,
@@ -186,6 +232,7 @@ class PostgresAspiranteRepository:
                     (aspirante_id, normalized, default_nombre),
                 )
                 row = cur.fetchone()
+                entrevista_completada = self._is_entrevista_completada(cur, aspirante_id)
             conn.commit()
 
         assert row is not None
@@ -195,6 +242,7 @@ class PostgresAspiranteRepository:
             nombre=row[2],
             tema_preferido=row[3],
             rol="aspirante",
+            entrevista_completada=entrevista_completada,
         )
 
     def update_aspirante(
@@ -229,6 +277,7 @@ class PostgresAspiranteRepository:
                     (new_nombre, new_tema, aspirante_id),
                 )
                 row = cur.fetchone()
+                entrevista_completada = self._is_entrevista_completada(cur, aspirante_id)
             conn.commit()
 
         assert row is not None
@@ -238,6 +287,7 @@ class PostgresAspiranteRepository:
             nombre=row[2],
             tema_preferido=row[3],
             rol="aspirante",
+            entrevista_completada=entrevista_completada,
         )
 
     def list_instituciones(self) -> list[InstitucionOut]:
@@ -489,6 +539,252 @@ class PostgresAspiranteRepository:
             )
             for mrow in materias_rows
         ]
+
+    def _load_entrevista(self, cur: psycopg.Cursor, aspirante_id: UUID) -> EntrevistaResponse:
+        cur.execute(
+            """
+            SELECT completada, cuota_practica_semanal_min, promedio_bachillerato, contexto_abierto
+            FROM public.entrevista_inicial
+            WHERE aspirante_id = %s
+            """,
+            (aspirante_id,),
+        )
+        ent_row = cur.fetchone()
+
+        cur.execute(
+            """
+            SELECT
+                o.id,
+                o.carrera_id,
+                c.nombre AS carrera_nombre,
+                i.nombre AS institucion_nombre,
+                a.nombre AS area_nombre,
+                o.prioridad,
+                o.estado,
+                o.ventana_inicio,
+                o.ventana_fin,
+                o.fecha_examen_estimada,
+                EXISTS (
+                    SELECT 1
+                    FROM public.componentes_practicos cp
+                    WHERE cp.examen_id = c.examen_id
+                ) AS tiene_practicos
+            FROM public.objetivos_admision o
+            INNER JOIN public.carreras c ON c.id = o.carrera_id
+            INNER JOIN public.areas_divisiones a ON a.id = c.area_id
+            INNER JOIN public.instituciones i ON i.id = a.institucion_id
+            WHERE o.aspirante_id = %s
+            ORDER BY
+                CASE o.prioridad WHEN 'principal' THEN 0 ELSE 1 END,
+                o.created_at ASC
+            """,
+            (aspirante_id,),
+        )
+        obj_rows = cur.fetchall()
+        objetivos = [
+            ObjetivoAdmisionOut(
+                id=row[0],
+                carrera_id=row[1],
+                carrera_nombre=row[2],
+                institucion_nombre=row[3],
+                area_nombre=row[4],
+                prioridad=row[5],
+                estado=row[6],
+                ventana_inicio=row[7],
+                ventana_fin=row[8],
+                fecha_examen_estimada=row[9],
+            )
+            for row in obj_rows
+        ]
+        tiene_practicos = any(bool(row[10]) and row[6] == "activo" for row in obj_rows)
+
+        cur.execute(
+            """
+            SELECT dia_semana, tipo_ranura, duracion_minutos, cantidad_ranuras
+            FROM public.disponibilidad_semanal
+            WHERE aspirante_id = %s
+            ORDER BY dia_semana ASC, tipo_ranura ASC
+            """,
+            (aspirante_id,),
+        )
+        disponibilidad = [
+            DisponibilidadOut(
+                dia_semana=int(row[0]),
+                tipo_ranura=row[1],
+                duracion_minutos=int(row[2]),
+                cantidad_ranuras=int(row[3]),
+            )
+            for row in cur.fetchall()
+        ]
+
+        cur.execute(
+            """
+            SELECT ap.materia_id, m.nombre, ap.nivel
+            FROM public.autopercepcion_materias ap
+            INNER JOIN public.materias m ON m.id = ap.materia_id
+            WHERE ap.aspirante_id = %s
+            ORDER BY m.nombre ASC
+            """,
+            (aspirante_id,),
+        )
+        autopercepcion = [
+            AutopercepcionOut(
+                materia_id=row[0],
+                materia_nombre=row[1],
+                nivel=row[2],
+            )
+            for row in cur.fetchall()
+        ]
+
+        return EntrevistaResponse(
+            completada=bool(ent_row[0]) if ent_row else False,
+            cuota_practica_semanal_min=int(ent_row[1]) if ent_row else 0,
+            promedio_bachillerato=(
+                float(ent_row[2]) if ent_row and ent_row[2] is not None else None
+            ),
+            contexto_abierto=ent_row[3] if ent_row else None,
+            tiene_componentes_practicos=tiene_practicos,
+            objetivos=objetivos,
+            disponibilidad=disponibilidad,
+            autopercepcion=autopercepcion,
+        )
+
+    def get_entrevista(self, aspirante_id: UUID) -> EntrevistaResponse:
+        with self._pool.connection() as conn, conn.cursor() as cur:
+            return self._load_entrevista(cur, aspirante_id)
+
+    def upsert_entrevista(
+        self,
+        aspirante_id: UUID,
+        email: str,
+        payload: EntrevistaUpsertRequest,
+        default_nombre: str | None = None,
+    ) -> EntrevistaResponse:
+        normalized = email.strip().lower()
+        # Deduplicación canónica de materias compartidas (último valor gana)
+        dedup_auto: dict[UUID, str] = {
+            item.materia_id: item.nivel for item in payload.autopercepcion
+        }
+        # Deduplicación de ranuras por (dia_semana, tipo_ranura)
+        dedup_disp: dict[tuple[int, str], tuple[int, int]] = {
+            (d.dia_semana, d.tipo_ranura): (d.duracion_minutos, d.cantidad_ranuras)
+            for d in payload.disponibilidad
+        }
+
+        with self._pool.connection() as conn:
+            with conn.cursor() as cur:
+                # Asegurar fila base del Aspirante
+                cur.execute(
+                    """
+                    INSERT INTO public.aspirantes (id, email, nombre)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (id) DO UPDATE
+                        SET email = EXCLUDED.email
+                    """,
+                    (aspirante_id, normalized, default_nombre),
+                )
+
+                cur.execute(
+                    """
+                    INSERT INTO public.entrevista_inicial (
+                        aspirante_id,
+                        completada,
+                        cuota_practica_semanal_min,
+                        promedio_bachillerato,
+                        contexto_abierto,
+                        completada_at
+                    )
+                    VALUES (%s, true, %s, %s, %s, now())
+                    ON CONFLICT (aspirante_id) DO UPDATE SET
+                        completada = true,
+                        cuota_practica_semanal_min = EXCLUDED.cuota_practica_semanal_min,
+                        promedio_bachillerato = EXCLUDED.promedio_bachillerato,
+                        contexto_abierto = EXCLUDED.contexto_abierto,
+                        completada_at = COALESCE(public.entrevista_inicial.completada_at, now()),
+                        updated_at = now()
+                    """,
+                    (
+                        aspirante_id,
+                        payload.cuota_practica_semanal_min,
+                        payload.promedio_bachillerato,
+                        payload.contexto_abierto,
+                    ),
+                )
+
+                # Upsert objetivos preservando ID y created_at de objetivos existentes
+                submitted_carrera_ids = [obj.carrera_id for obj in payload.objetivos]
+                cur.execute(
+                    """
+                    DELETE FROM public.objetivos_admision
+                    WHERE aspirante_id = %s
+                      AND NOT (carrera_id = ANY(%s::uuid[]))
+                    """,
+                    (aspirante_id, submitted_carrera_ids),
+                )
+                for obj in payload.objetivos:
+                    cur.execute(
+                        """
+                        INSERT INTO public.objetivos_admision (
+                            aspirante_id,
+                            carrera_id,
+                            prioridad,
+                            estado,
+                            ventana_inicio,
+                            ventana_fin,
+                            fecha_examen_estimada
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (aspirante_id, carrera_id) DO UPDATE SET
+                            prioridad = EXCLUDED.prioridad,
+                            estado = EXCLUDED.estado,
+                            ventana_inicio = EXCLUDED.ventana_inicio,
+                            ventana_fin = EXCLUDED.ventana_fin,
+                            fecha_examen_estimada = EXCLUDED.fecha_examen_estimada,
+                            updated_at = now()
+                        """,
+                        (
+                            aspirante_id,
+                            obj.carrera_id,
+                            obj.prioridad,
+                            obj.estado,
+                            obj.ventana_inicio,
+                            obj.ventana_fin,
+                            obj.fecha_examen_estimada,
+                        ),
+                    )
+
+                # Sincronizar disponibilidad semanal del aspirante
+                cur.execute(
+                    "DELETE FROM public.disponibilidad_semanal WHERE aspirante_id = %s",
+                    (aspirante_id,),
+                )
+                for (dia, tipo), (duracion, cantidad) in dedup_disp.items():
+                    cur.execute(
+                        """
+                        INSERT INTO public.disponibilidad_semanal (
+                            aspirante_id, dia_semana, tipo_ranura, duracion_minutos, cantidad_ranuras
+                        )
+                        VALUES (%s, %s, %s, %s, %s)
+                        """,
+                        (aspirante_id, dia, tipo, duracion, cantidad),
+                    )
+
+                # Upsert autopercepción canónica deduplicada (no borra materias previas no enviadas)
+                for materia_id, nivel in dedup_auto.items():
+                    cur.execute(
+                        """
+                        INSERT INTO public.autopercepcion_materias (aspirante_id, materia_id, nivel)
+                        VALUES (%s, %s, %s)
+                        ON CONFLICT (aspirante_id, materia_id) DO UPDATE SET
+                            nivel = EXCLUDED.nivel,
+                            updated_at = now()
+                        """,
+                        (aspirante_id, materia_id, nivel),
+                    )
+
+                result = self._load_entrevista(cur, aspirante_id)
+            conn.commit()
+        return result
 
     def close(self) -> None:
         self._pool.close()

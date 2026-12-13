@@ -6,6 +6,7 @@ import {
   InstitucionCatalogo,
   MateriaTaxonomiaCatalogo,
 } from '../types/catalogo';
+import { EntrevistaResponse, EntrevistaUpdatePayload } from '../types/entrevista';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 
@@ -35,13 +36,23 @@ export function createApiClient(
 ): ApiClient {
   const normalizedBase = baseUrl.replace(/\/+$/, '');
 
-  async function authorizedGet<T>(path: string, accessToken: string): Promise<T> {
-    const response = await fetchFn(`${normalizedBase}${path}`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
+  async function authorizedRequest<T>(
+    method: 'GET' | 'PATCH' | 'PUT',
+    path: string,
+    accessToken: string,
+    body?: unknown,
+  ): Promise<T> {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${accessToken}`,
+    };
+    const init: RequestInit = { method, headers };
+
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
+
+    const response = await fetchFn(`${normalizedBase}${path}`, init);
 
     if (!response.ok) {
       const detail = await parseErrorDetail(response);
@@ -53,54 +64,64 @@ export function createApiClient(
 
   return {
     getMe(accessToken: string): Promise<AspirantePerfil> {
-      return authorizedGet<AspirantePerfil>('/api/v1/me', accessToken);
+      return authorizedRequest<AspirantePerfil>('GET', '/api/v1/me', accessToken);
     },
 
-    async updateTheme(accessToken: string, tema: TemaPreferido): Promise<AspirantePerfil> {
-      const response = await fetchFn(`${normalizedBase}/api/v1/me`, {
-        method: 'PATCH',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ tema_preferido: tema }),
+    updateTheme(accessToken: string, tema: TemaPreferido): Promise<AspirantePerfil> {
+      return authorizedRequest<AspirantePerfil>('PATCH', '/api/v1/me', accessToken, {
+        tema_preferido: tema,
       });
-
-      if (!response.ok) {
-        const detail = await parseErrorDetail(response);
-        throw new ApiError(response.status, detail);
-      }
-
-      return (await response.json()) as AspirantePerfil;
     },
 
     getInstituciones(accessToken: string): Promise<InstitucionCatalogo[]> {
-      return authorizedGet<InstitucionCatalogo[]>('/api/v1/catalogo/instituciones', accessToken);
+      return authorizedRequest<InstitucionCatalogo[]>(
+        'GET',
+        '/api/v1/catalogo/instituciones',
+        accessToken,
+      );
     },
 
     getAreas(accessToken: string, institucionId: string): Promise<AreaCatalogo[]> {
-      return authorizedGet<AreaCatalogo[]>(
+      return authorizedRequest<AreaCatalogo[]>(
+        'GET',
         `/api/v1/catalogo/instituciones/${encodeURIComponent(institucionId)}/areas`,
         accessToken,
       );
     },
 
     getCarreras(accessToken: string, areaId: string): Promise<CarreraCatalogo[]> {
-      return authorizedGet<CarreraCatalogo[]>(
+      return authorizedRequest<CarreraCatalogo[]>(
+        'GET',
         `/api/v1/catalogo/areas/${encodeURIComponent(areaId)}/carreras`,
         accessToken,
       );
     },
 
     getExamenDetalle(accessToken: string, carreraId: string): Promise<ExamenDetalleCatalogo> {
-      return authorizedGet<ExamenDetalleCatalogo>(
+      return authorizedRequest<ExamenDetalleCatalogo>(
+        'GET',
         `/api/v1/catalogo/carreras/${encodeURIComponent(carreraId)}/examen`,
         accessToken,
       );
     },
 
     getMateriasTaxonomia(accessToken: string): Promise<MateriaTaxonomiaCatalogo[]> {
-      return authorizedGet<MateriaTaxonomiaCatalogo[]>('/api/v1/catalogo/materias', accessToken);
+      return authorizedRequest<MateriaTaxonomiaCatalogo[]>(
+        'GET',
+        '/api/v1/catalogo/materias',
+        accessToken,
+      );
+    },
+
+    getEntrevista(accessToken: string): Promise<EntrevistaResponse> {
+      return authorizedRequest<EntrevistaResponse>('GET', '/api/v1/entrevista', accessToken);
+    },
+
+    saveEntrevista(
+      accessToken: string,
+      payload: EntrevistaUpdatePayload,
+    ): Promise<EntrevistaResponse> {
+      return authorizedRequest<EntrevistaResponse>('PUT', '/api/v1/entrevista', accessToken, payload);
     },
   };
 }

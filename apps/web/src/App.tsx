@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CuentaShell } from './components/CuentaShell';
+import { EntrevistaInicial } from './components/EntrevistaInicial';
 import { LoginView } from './components/LoginView';
 import { WhitelistRejectedView } from './components/WhitelistRejectedView';
 import { useTheme } from './hooks/useTheme';
@@ -159,6 +160,29 @@ export function App({ authClient: injectedAuth, apiClient: injectedApi }: AppPro
           </div>
         </section>
       </main>
+    );
+  }
+
+  if (state.status === 'authenticated' && state.profile.entrevista_completada === false) {
+    return (
+      <EntrevistaInicial
+        mode="onboarding"
+        accessToken={state.session.accessToken}
+        apiClient={apiClient}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onSignOut={handleSignOut}
+        onSaved={() => {
+          setState((prev) =>
+            prev.status === 'authenticated'
+              ? {
+                  ...prev,
+                  profile: { ...prev.profile, entrevista_completada: true },
+                }
+              : prev,
+          );
+        }}
+      />
     );
   }
 

@@ -201,6 +201,7 @@ def test_whitelisted_aspirante_first_login_upsert_and_profile_update(client: Tes
         "nombre": "Mafer",
         "tema_preferido": "claro",
         "rol": "aspirante",
+        "entrevista_completada": False,
     }
 
     patch_resp = client.patch(
@@ -215,6 +216,7 @@ def test_whitelisted_aspirante_first_login_upsert_and_profile_update(client: Tes
         "nombre": "María Fernanda",
         "tema_preferido": "oscuro",
         "rol": "aspirante",
+        "entrevista_completada": False,
     }
 
     second_get = client.get("/api/v1/me", headers=headers)

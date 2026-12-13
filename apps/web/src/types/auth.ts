@@ -5,6 +5,7 @@ import {
   InstitucionCatalogo,
   MateriaTaxonomiaCatalogo,
 } from './catalogo';
+import { EntrevistaResponse, EntrevistaUpdatePayload } from './entrevista';
 
 export type TemaPreferido = 'claro' | 'oscuro';
 
@@ -14,6 +15,7 @@ export interface AspirantePerfil {
   nombre: string | null;
   tema_preferido: TemaPreferido;
   rol: string;
+  entrevista_completada?: boolean;
 }
 
 export interface AuthSession {
@@ -48,4 +50,6 @@ export interface ApiClient {
   getCarreras(accessToken: string, areaId: string): Promise<CarreraCatalogo[]>;
   getExamenDetalle(accessToken: string, carreraId: string): Promise<ExamenDetalleCatalogo>;
   getMateriasTaxonomia(accessToken: string): Promise<MateriaTaxonomiaCatalogo[]>;
+  getEntrevista(accessToken: string): Promise<EntrevistaResponse>;
+  saveEntrevista(accessToken: string, payload: EntrevistaUpdatePayload): Promise<EntrevistaResponse>;
 }

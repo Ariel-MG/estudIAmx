@@ -2,7 +2,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { sanitizeSvgMarkup } from './components/MathContent';
 import { ApiClient, ApiError, AspirantePerfil, AuthClient, AuthSession } from './types/auth';
+import { EntrevistaUpdatePayload } from './types/entrevista';
 
 function createMockAuthClient(initialSession: AuthSession | null = null): AuthClient {
   let currentSession = initialSession;
@@ -241,6 +243,32 @@ function createMockApiClient(overrides: Partial<ApiClient> = {}): ApiClient {
         ],
       },
     ]),
+    getEntrevista: vi.fn(async () => ({
+      completada: false,
+      cuota_practica_semanal_min: 0,
+      promedio_bachillerato: null,
+      contexto_abierto: null,
+      tiene_componentes_practicos: false,
+      objetivos: [],
+      disponibilidad: [],
+      autopercepcion: [],
+    })),
+    saveEntrevista: vi.fn(async (_token, payload: EntrevistaUpdatePayload) => ({
+      completada: true,
+      cuota_practica_semanal_min: payload.cuota_practica_semanal_min,
+      promedio_bachillerato: payload.promedio_bachillerato,
+      contexto_abierto: payload.contexto_abierto,
+      tiene_componentes_practicos: payload.cuota_practica_semanal_min > 0,
+      objetivos: payload.objetivos.map((o) => ({
+        ...o,
+        estado: o.estado ?? 'activo',
+        ventana_inicio: o.ventana_inicio ?? null,
+        ventana_fin: o.ventana_fin ?? null,
+        fecha_examen_estimada: o.fecha_examen_estimada ?? null,
+      })),
+      disponibilidad: payload.disponibilidad,
+      autopercepcion: payload.autopercepcion,
+    })),
     ...overrides,
   };
 }
@@ -432,5 +460,78 @@ describe('estudIAmx Web Shell & Auth', () => {
 
     expect(await screen.findByText('mafer@estudiamx.test')).toBeInTheDocument();
     expect(screen.queryByText('·')).not.toBeInTheDocument();
+  });
+
+  it('dirige al Aspirante nuevo a Entrevista inicial paso a paso, guarda y entra al shell Cuenta', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient({
+      getMe: vi.fn(async () => ({
+        aspirante_id: 'asp-mafer',
+        email: 'mafer@estudiamx.test',
+        nombre: 'Mafer',
+        tema_preferido: 'claro' as const,
+        rol: 'aspirante',
+        entrevista_completada: false,
+      })),
+    });
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    expect(await screen.findByRole('heading', { name: 'Entrevista inicial' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Paso 1/i })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Institución'), 'inst-inbal');
+    await user.click(screen.getByRole('button', { name: 'Agregar objetivo' }));
+
+    await user.click(screen.getByRole('button', { name: 'Continuar a disponibilidad' }));
+    expect(await screen.findByRole('heading', { name: /Paso 2/i })).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/Cuota semanal prioritaria para Componentes prácticos/i),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Continuar a autopercepción' }));
+    expect(await screen.findByRole('heading', { name: /Paso 3/i })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Promedio de bachillerato/i), '8.8');
+    await user.click(screen.getByRole('button', { name: 'Guardar entrevista' }));
+
+    await waitFor(() => {
+      expect(apiClient.saveEntrevista).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByRole('button', { name: 'Plan de estudio' })).toBeInTheDocument();
+  });
+
+  it('renderiza Reactivo y Ficha de concepto con KaTeX y SVG sanitizado en Práctica', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Pendiente y ecuación de la recta' }),
+    ).toBeInTheDocument();
+    expect(document.querySelectorAll('.katex').length).toBeGreaterThan(0);
+    expect(document.querySelector('.stimulus-svg svg')).not.toBeNull();
+
+    await user.click(screen.getByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
+    expect(screen.getByText('Correcto.')).toBeInTheDocument();
+
+    const cleaned = sanitizeSvgMarkup(
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect onload="alert(2)" width="10" height="10"/></svg>',
+    );
+    expect(cleaned).not.toContain('<script');
+    expect(cleaned).not.toContain('onload');
   });
 });

@@ -390,6 +390,10 @@ svg {
   overflow: hidden;
 }
 
+.shell-app.no-master {
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+}
+
 .rail {
   display: flex;
   flex-direction: column;
@@ -493,6 +497,7 @@ svg {
   line-height: var(--type-caption-line);
   font-weight: 600;
   text-align: center;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

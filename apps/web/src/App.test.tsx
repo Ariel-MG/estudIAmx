@@ -1951,6 +1951,7 @@ describe('estudIAmx Web Shell & Auth', () => {
 
     expect(await screen.findByLabelText('Tiempo restante')).toBeInTheDocument();
     expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Pausa de emergencia' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Marcar para revisar' }));
     const bandera = screen.getByRole('button', { name: 'Marcado para revisar' });
@@ -1959,13 +1960,57 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(bandera).not.toHaveClass('primary');
 
     await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
-    await user.click(screen.getByRole('button', { name: 'Pausa de emergencia' }));
-    expect(await screen.findByText('Pausa de emergencia registrada')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Reanudar Simulacro' }));
+    // Pausar y salir de Foco abre guarda con aviso explícito de que expira_at sigue corriendo
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir de Foco' }));
+    const pauseDialog = screen.getByRole('dialog', { name: /Pausar y salir de Foco/i });
+    expect(pauseDialog).toBeInTheDocument();
+    expect(
+      within(pauseDialog).getByText(/reloj oficial.*expira_at.*sigue corriendo/i),
+    ).toBeInTheDocument();
+    expect(apiClient.finalizarSimulacro).not.toHaveBeenCalled();
+
+    // Confirmar pausa guarda progreso + pausa en servidor y localmente, y sale de Foco sin finalizar
+    await user.click(within(pauseDialog).getByRole('button', { name: 'Pausar y salir' }));
+    await waitFor(() => {
+      expect(apiClient.guardarProgresoSimulacro).toHaveBeenCalledWith(
+        'valid-token',
+        'sim-1',
+        expect.objectContaining({
+          respuestas: { 'sim-r1': 'B' },
+          banderas_revision: ['sim-r1'],
+          pausa_emergencia: expect.objectContaining({
+            timestamp: expect.any(String),
+          }),
+        }),
+      );
+    });
+    expect(apiClient.finalizarSimulacro).not.toHaveBeenCalled();
+    expect(document.querySelector('.shell-app.focus')).toBeNull();
+    expect(localStorage.getItem('estudiamx:simulacro_active')).not.toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Sesión en pausa' })).toBeInTheDocument();
+
+    // Reanudar vuelve a Modo Foco y Finalizar Simulacro pide confirmación antes de calificar
+    await user.click(screen.getByRole('button', { name: 'Reanudar' }));
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+
     await user.click(screen.getByRole('button', { name: 'Finalizar Simulacro' }));
+    const finishDialog = screen.getByRole('dialog', { name: /Finalizar Simulacro/i });
+    expect(finishDialog).toBeInTheDocument();
+    expect(apiClient.finalizarSimulacro).not.toHaveBeenCalled();
+
+    // Cancelar Finalizar mantiene al Aspirante en el Reactivo actual
+    await user.click(within(finishDialog).getByRole('button', { name: 'Seguir en el Simulacro' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Reactivo 1 de 2')).toBeInTheDocument();
+
+    // Confirmar Finalizar califica y muestra el resumen
+    await user.click(screen.getByRole('button', { name: 'Finalizar Simulacro' }));
+    const finishDialog2 = screen.getByRole('dialog', { name: /Finalizar Simulacro/i });
+    await user.click(within(finishDialog2).getByRole('button', { name: 'Finalizar Simulacro' }));
 
     expect(await screen.findByRole('heading', { name: 'Resumen del Simulacro' })).toBeInTheDocument();
+    expect(apiClient.finalizarSimulacro).toHaveBeenCalledTimes(1);
     expect(screen.getByText('61.4')).toBeInTheDocument();
     expect(screen.getByText(/Pausas de emergencia registradas: 1/i)).toBeInTheDocument();
     expect(screen.getByText('Entradas de error')).toBeInTheDocument();
@@ -2241,6 +2286,169 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(await screen.findByText(/Sesión guardada sin penalización/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Iniciar práctica en modo foco' })).toBeInTheDocument();
   });
+
+  it('al volver a Simulacro con snapshot vigente muestra Sesión en pausa con tiempo en vivo, reanuda en el reactivo exacto y confirma Finalizar', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    const firstRender = render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Simulacro por Institución/i }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar Simulacro completo' }));
+
+    expect(await screen.findByText('Reactivo 1 de 2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByText('Reactivo 2 de 2')).toBeInTheDocument();
+    expect(screen.getByText(/Simulacro pregunta 2/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
+
+    // Pausar y salir de Foco en el Reactivo 2
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir de Foco' }));
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir' }));
+    expect(document.querySelector('.shell-app.focus')).toBeNull();
+    expect(apiClient.finalizarSimulacro).not.toHaveBeenCalled();
+
+    // Regresar a Simulacro tras remontar: NO re-entra automáticamente a Modo Foco
+    firstRender.unmount();
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Simulacro por Institución/i }));
+
+    expect(await screen.findByRole('heading', { name: 'Sesión en pausa' })).toBeInTheDocument();
+    expect(screen.getByText(/Reactivo 2 de 2/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Tiempo restante')).toHaveTextContent(/\d{2}:\d{2}:\d{2}/);
+    expect(document.querySelector('.shell-app.focus')).toBeNull();
+    expect(auditSemantics()).toEqual([]);
+
+    // Reanudar vuelve exactamente al Reactivo 2 con la opción B conservada
+    await user.click(screen.getByRole('button', { name: 'Reanudar' }));
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+    expect(screen.getByText('Reactivo 2 de 2')).toBeInTheDocument();
+    expect(screen.getByText(/Simulacro pregunta 2/i)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Opción B\b/ })).toBeChecked();
+
+    // Pausar de nuevo y probar Finalizar Simulacro desde la tarjeta pausada con confirmación
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir de Foco' }));
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Finalizar Simulacro' }));
+    const dialog = screen.getByRole('dialog', { name: /Finalizar Simulacro/i });
+    expect(dialog).toBeInTheDocument();
+    expect(apiClient.finalizarSimulacro).not.toHaveBeenCalled();
+
+    // Cancelar conserva en pausa y mantiene el snapshot
+    await user.click(within(dialog).getByRole('button', { name: 'Conservar en pausa' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sesión en pausa' })).toBeInTheDocument();
+    expect(localStorage.getItem('estudiamx:simulacro_active')).not.toBeNull();
+
+    // Confirmar envía y califica con las respuestas guardadas
+    await user.click(screen.getByRole('button', { name: 'Finalizar Simulacro' }));
+    const dialog2 = screen.getByRole('dialog', { name: /Finalizar Simulacro/i });
+    await user.click(within(dialog2).getByRole('button', { name: 'Finalizar Simulacro' }));
+
+    expect(await screen.findByRole('heading', { name: 'Resumen del Simulacro' })).toBeInTheDocument();
+    expect(apiClient.finalizarSimulacro).toHaveBeenCalledWith('valid-token', 'sim-1', {
+      respuestas: { 'sim-r2': 'B' },
+      corte_por_tiempo: false,
+    });
+    expect(localStorage.getItem('estudiamx:simulacro_active')).toBeNull();
+  });
+
+  it('al volver a Simulacro con snapshot expirado realiza corte por tiempo sin entrar a Foco ni mostrar tarjeta reanudable', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient({
+      finalizarSimulacro: vi.fn(async () => ({
+        simulacro_id: 'sim-expired',
+        estado: 'corte_automatico' as const,
+        aciertos: 1,
+        total_reactivos: 2,
+        porcentaje_aciertos: 50,
+        puntaje_ponderado: null,
+        detalle_ponderacion: null,
+        pausas_emergencia: [],
+        desglose_materias: [],
+        errores_enviados_cuaderno: 1,
+      })),
+    });
+
+    localStorage.setItem(
+      'estudiamx:simulacro_active',
+      JSON.stringify({
+        session: {
+          simulacro_id: 'sim-expired',
+          examen_id: 'ex-1',
+          examen_nombre: 'División CAD',
+          institucion_nombre: 'UAM',
+          num_incisos: 5,
+          duracion_oficial_min: 120,
+          total_reactivos: 2,
+          iniciado_at: new Date(Date.now() - 7_260_000).toISOString(),
+          expira_at: new Date(Date.now() - 60_000).toISOString(),
+          reactivos: [
+            {
+              id: 'sim-r1',
+              orden: 1,
+              tema_id: 'tema-recta',
+              materia_id: 'mat-mat',
+              materia_nombre: 'Matemáticas',
+              enunciado_md: 'Pregunta 1',
+              estimulo_tipo: 'ninguno',
+              estimulo_contenido: null,
+              opciones: [
+                { clave: 'A', texto_md: '1' },
+                { clave: 'B', texto_md: '2' },
+              ],
+            },
+            {
+              id: 'sim-r2',
+              orden: 2,
+              tema_id: 'tema-recta',
+              materia_id: 'mat-mat',
+              materia_nombre: 'Matemáticas',
+              enunciado_md: 'Pregunta 2',
+              estimulo_tipo: 'ninguno',
+              estimulo_contenido: null,
+              opciones: [
+                { clave: 'A', texto_md: '3' },
+                { clave: 'B', texto_md: '4' },
+              ],
+            },
+          ],
+          frescura_resumen: { nunca_vistos: 2, variaciones: 0, reutilizados: 0 },
+        },
+        respuestas: { 'sim-r1': 'A' },
+        banderas: [],
+        currentIdx: 1,
+      }),
+    );
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Simulacro por Institución/i }));
+
+    expect(await screen.findByRole('heading', { name: 'Resumen del Simulacro' })).toBeInTheDocument();
+    expect(screen.getByText('Corte automático')).toBeInTheDocument();
+    expect(apiClient.finalizarSimulacro).toHaveBeenCalledWith('valid-token', 'sim-expired', {
+      respuestas: { 'sim-r1': 'A' },
+      corte_por_tiempo: true,
+    });
+    expect(document.querySelector('.shell-app.focus')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Sesión en pausa' })).not.toBeInTheDocument();
+    expect(localStorage.getItem('estudiamx:simulacro_active')).toBeNull();
+  });
 });
 
 /** Auditoría estática de semántica accesible sobre el DOM renderizado. */
@@ -2367,7 +2575,8 @@ describe('Auditoría de accesibilidad (ticket 11)', () => {
 
   it('Simulacro en Foco: mapa con nombres con estado, aria-current y Escape no pierde el Intento', async () => {
     const user = userEvent.setup();
-    render(<App authClient={createMockAuthClient(session)} apiClient={createMockApiClient()} />);
+    const apiClient = createMockApiClient();
+    render(<App authClient={createMockAuthClient(session)} apiClient={apiClient} />);
     await user.click(await screen.findByRole('button', { name: 'Práctica' }));
     await user.click(screen.getByRole('button', { name: /Simulacro por Institución/i }));
     await user.click(await screen.findByRole('button', { name: 'Iniciar Simulacro completo' }));
@@ -2384,6 +2593,25 @@ describe('Auditoría de accesibilidad (ticket 11)', () => {
     first.focus();
     await user.keyboard('{ArrowDown}');
     expect(screen.getAllByRole('radio')[1]).toHaveFocus();
+    expect(screen.getAllByRole('radio')[1]).toBeChecked();
+
+    // Escape abre la guarda compartida con aviso de reloj oficial (expira_at) sin finalizar ni salir
+    await user.keyboard('{Escape}');
+    const dialog = screen.getByRole('dialog', { name: /Pausar y salir de Foco/i });
+    expect(dialog).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/reloj oficial.*expira_at.*sigue corriendo/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Seguir en el Simulacro' })).toHaveFocus();
+    expect(apiClient.finalizarSimulacro).not.toHaveBeenCalled();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+
+    // Escape estando abierta la guarda la cancela y devuelve el foco y el Intento intactos
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('radio')[1]).toHaveFocus();
+    expect(screen.getAllByRole('radio')[1]).toBeChecked();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
   });
 
   it('Patrones y ajustes: estados con etiqueta textual (no solo color)', async () => {

@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import iconoClaro from '../assets/logos/claro/estudIAmx-icono.svg';
 import iconoOscuro from '../assets/logos/oscuro/estudIAmx-icono.svg';
 import { DESTINATIONS, DestinationId } from '../data/destinations';
-import { AspirantePerfil, TemaPreferido } from '../types/auth';
+import { ApiClient, AspirantePerfil, TemaPreferido } from '../types/auth';
+import { CatalogoExplorer } from './CatalogoExplorer';
 import { Icon, IconName } from './Icon';
 
 interface CuentaShellProps {
   profile: AspirantePerfil;
+  accessToken: string;
+  apiClient: ApiClient;
   theme: TemaPreferido;
   onToggleTheme: () => void;
   onSignOut: () => Promise<void>;
@@ -19,10 +22,17 @@ const DESTINATION_ICONS: Record<DestinationId, IconName> = {
   material: 'material',
 };
 
-export function CuentaShell({ profile, theme, onToggleTheme, onSignOut }: CuentaShellProps) {
+export function CuentaShell({
+  profile,
+  accessToken,
+  apiClient,
+  theme,
+  onToggleTheme,
+  onSignOut,
+}: CuentaShellProps) {
   const [activeDestId, setActiveDestId] = useState<DestinationId>('plan');
   const [selectedItemByDest, setSelectedItemByDest] = useState<Record<DestinationId, string>>({
-    plan: 'plan-resumen',
+    plan: 'plan-catalogo',
     practica: 'practica-diagnostico',
     errores: 'errores-cola',
     material: 'material-privado',
@@ -187,20 +197,24 @@ export function CuentaShell({ profile, theme, onToggleTheme, onSignOut }: Cuenta
             <p className="muted">{selectedItem.subtitle}</p>
           </div>
 
-          <article className="card detail-grid">
-            <div className="detail-topbar">
-              <h3>Panorama</h3>
-              <span className={`state-badge ${selectedItem.statusKind}`}>
-                {selectedItem.statusLabel}
-              </span>
-            </div>
-            <p>{selectedItem.summary}</p>
-            <ul>
-              {selectedItem.details.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </article>
+          {selectedItem.id === 'plan-catalogo' ? (
+            <CatalogoExplorer accessToken={accessToken} apiClient={apiClient} />
+          ) : (
+            <article className="card detail-grid">
+              <div className="detail-topbar">
+                <h3>Panorama</h3>
+                <span className={`state-badge ${selectedItem.statusKind}`}>
+                  {selectedItem.statusLabel}
+                </span>
+              </div>
+              <p>{selectedItem.summary}</p>
+              <ul>
+                {selectedItem.details.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </article>
+          )}
         </div>
       </main>
     </div>

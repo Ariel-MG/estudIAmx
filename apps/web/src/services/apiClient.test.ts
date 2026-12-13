@@ -72,4 +72,38 @@ describe('createApiClient', () => {
     });
     expect(result.tema_preferido).toBe('oscuro');
   });
+
+  it('fetches catalog endpoints with Bearer token', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith('/api/v1/catalogo/instituciones')) {
+        return new Response(JSON.stringify([{ id: 'inst-1', slug: 'unam', nombre: 'UNAM', nombre_corto: 'UNAM', descripcion: 'Desc' }]), { status: 200 });
+      }
+      if (url.endsWith('/api/v1/catalogo/instituciones/inst-1/areas')) {
+        return new Response(JSON.stringify([{ id: 'area-1', institucion_id: 'inst-1', slug: 'area-4', nombre: 'Área 4', descripcion: 'Artes' }]), { status: 200 });
+      }
+      if (url.endsWith('/api/v1/catalogo/areas/area-1/carreras')) {
+        return new Response(JSON.stringify([{ id: 'car-1', area_id: 'area-1', slug: 'diseno', nombre: 'Diseño Industrial', examen_id: 'ex-1', nota_admision: null }]), { status: 200 });
+      }
+      if (url.endsWith('/api/v1/catalogo/carreras/car-1/examen')) {
+        return new Response(JSON.stringify({ id: 'ex-1', nombre: 'UNAM Área 4', institucion_nombre: 'UNAM', area_nombre: 'Área 4', carrera_nombre: 'Diseño Industrial', num_incisos: 4, duracion_minutos: 180, total_reactivos: 120, reglas_ponderacion: { tipo: 'aciertos_directos', peso_examen: 1 }, secciones_teoricas: [], componentes_practicos: [] }), { status: 200 });
+      }
+      if (url.endsWith('/api/v1/catalogo/materias')) {
+        return new Response(JSON.stringify([{ id: 'mat-1', slug: 'matematicas', nombre: 'Matemáticas', examenes_que_la_comparten: ['UNAM Área 4'], temas: [] }]), { status: 200 });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const client = createApiClient('http://localhost:8000', fetchMock);
+    const instituciones = await client.getInstituciones('tok-cat');
+    const areas = await client.getAreas('tok-cat', instituciones[0].id);
+    const carreras = await client.getCarreras('tok-cat', areas[0].id);
+    const examen = await client.getExamenDetalle('tok-cat', carreras[0].id);
+    const materias = await client.getMateriasTaxonomia('tok-cat');
+
+    expect(instituciones[0].nombre_corto).toBe('UNAM');
+    expect(areas[0].nombre).toBe('Área 4');
+    expect(carreras[0].nombre).toBe('Diseño Industrial');
+    expect(examen.total_reactivos).toBe(120);
+    expect(materias[0].examenes_que_la_comparten).toEqual(['UNAM Área 4']);
+  });
 });

@@ -62,20 +62,42 @@ def client(repo: InMemoryAspiranteRepository) -> TestClient:
 def test_health_is_public(client: TestClient) -> None:
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "database": "unconfigured"}
+
+
+def test_health_returns_503_without_leaking_secrets_when_db_fails() -> None:
+    class FailingHealthRepo(InMemoryAspiranteRepository):
+        def check_database_health(self) -> str:
+            return "error"
+
+    app = create_app(
+        settings=Settings(
+            database_url="postgresql://postgres:super-secret-password@db.internal:5432/estudiamx",
+            supabase_jwt_secret=TEST_JWT_SECRET,
+        ),
+        repository=FailingHealthRepo(),
+    )
+    client = TestClient(app)
+    response = client.get("/health")
+    assert response.status_code == 503
+    assert response.json() == {"status": "degraded", "database": "error"}
+    assert "super-secret-password" not in response.text
+    assert "db.internal" not in response.text
 
 
 def test_cors_allows_configured_origin_and_blocks_unknown(client: TestClient) -> None:
     allowed = client.options(
         "/api/v1/me",
         headers={
-            "Origin": "http://localhost:5173",
+            "Origin": "https://estudiamx.pages.dev",
             "Access-Control-Request-Method": "GET",
-            "Access-Control-Request-Headers": "Authorization",
+            "Access-Control-Request-Headers": "Authorization, Content-Type, CF-Access-Jwt-Assertion",
         },
     )
     assert allowed.status_code == 200
-    assert allowed.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert allowed.headers.get("access-control-allow-origin") == "https://estudiamx.pages.dev"
+    allow_headers = (allowed.headers.get("access-control-allow-headers") or "").lower()
+    assert "cf-access-jwt-assertion" in allow_headers
 
     blocked = client.options(
         "/api/v1/me",

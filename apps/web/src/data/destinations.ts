@@ -26,6 +26,16 @@ export const DESTINATIONS: DestinationConfig[] = [
     description: 'Calendario semanal y bloques de estudio organizados por prioridad y fase.',
     items: [
       {
+        id: 'plan-catalogo',
+        title: 'Catálogo académico',
+        subtitle: 'UNAM · IPN · UAM · INBAL',
+        statusLabel: 'Disponible',
+        statusKind: 'done',
+        summary:
+          'Explora las Instituciones, Áreas / Divisiones, Carreras, Exámenes de admisión y la taxonomía compartida de Materias y Temas.',
+        details: [],
+      },
+      {
         id: 'plan-resumen',
         title: 'Resumen del piloto',
         subtitle: 'Fases · 4 instituciones',

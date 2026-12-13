@@ -1,0 +1,43 @@
+# Configuración de ejemplo para cloudflared en silver-moose (piloto estudIAmx).
+#
+# Modos de uso:
+# 1) Túnel administrado desde Cloudflare Zero Trust Dashboard (recomendado para
+#    el piloto): pasa CLOUDFLARE_TUNNEL_TOKEN a docker-compose.pilot.yml y replica
+#    estos ajustes en Public Hostname -> Additional application settings.
+# 2) Túnel declarado localmente con credentials-file: monta este archivo en
+#    /etc/cloudflared/config.yml.
+#
+# Protección con Cloudflare Access:
+# - Crea una Application (Self-hosted) en Cloudflare Zero Trust para el mismo
+#   hostname público (ej. api.piloto.estudiamx.mx) con política de lista blanca.
+# - Para peticiones API desde la PWA en Cloudflare Pages, habilita CORS en
+#   FastAPI (CORS_ORIGINS) permitiendo Authorization, Content-Type y
+#   CF-Access-Jwt-Assertion.
+
+tunnel: 00000000-0000-0000-0000-000000000000
+credentials-file: /etc/cloudflared/credentials.json
+
+# Ajustes globales compatibles con streaming SSE (sin buffering ni timeouts <100s).
+originRequest:
+  connectTimeout: 30s
+  tlsTimeout: 10s
+  tcpKeepAlive: 30s
+  keepAliveConnections: 100
+  keepAliveTimeout: 120s
+  disableChunkedEncoding: false
+  noHappyEyeballs: true
+
+ingress:
+  - hostname: api.piloto.estudiamx.example
+    service: http://api:8000
+    originRequest:
+      connectTimeout: 30s
+      tcpKeepAlive: 30s
+      keepAliveTimeout: 120s
+      # Mantener chunked transfer encoding activo evita buffering en respuestas SSE.
+      disableChunkedEncoding: false
+      noHappyEyeballs: true
+      # Nota: el proxy edge de Cloudflare aplica un timeout de lectura inactiva de 100s.
+      # Los endpoints SSE de FastAPI deben enviar heartbeats (: keepalive\n\n) cada ~20s
+      # junto con Cache-Control: no-cache y X-Accel-Buffering: no.
+  - service: http_status:404

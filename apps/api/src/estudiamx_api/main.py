@@ -3,9 +3,11 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from estudiamx_api.auth import AuthenticatedClaims, SupabaseJWTVerifier
 from estudiamx_api.config import Settings
@@ -15,7 +17,16 @@ from estudiamx_api.repository import (
     InMemoryAspiranteRepository,
     PostgresAspiranteRepository,
 )
-from estudiamx_api.schemas import AspiranteProfile, AspiranteUpdate, HealthResponse
+from estudiamx_api.schemas import (
+    AreaDivisionOut,
+    AspiranteProfile,
+    AspiranteUpdate,
+    CarreraOut,
+    ExamenDetalleOut,
+    HealthResponse,
+    InstitucionOut,
+    MateriaTaxonomiaOut,
+)
 
 
 def create_app(
@@ -55,7 +66,7 @@ def create_app(
 
     app = FastAPI(
         title="estudIAmx API",
-        version="0.1.0",
+        version="0.2.0",
         lifespan=lifespan,
     )
     app.state.settings = effective_settings
@@ -67,12 +78,25 @@ def create_app(
         allow_origins=effective_settings.cors_origins_list,
         allow_credentials=True,
         allow_methods=["GET", "PATCH", "POST", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "CF-Access-Jwt-Assertion"],
     )
 
-    @app.get("/health", response_model=HealthResponse, tags=["sistema"])
-    def health() -> HealthResponse:
-        return HealthResponse(status="ok")
+    @app.get(
+        "/health",
+        response_model=HealthResponse,
+        responses={503: {"model": HealthResponse}},
+        tags=["sistema"],
+    )
+    def health(
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> HealthResponse | JSONResponse:
+        db_status = repo.check_database_health()
+        if db_status == "error":
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content=HealthResponse(status="degraded", database="error").model_dump(),
+            )
+        return HealthResponse(status="ok", database=db_status)
 
     @app.get("/api/v1/me", response_model=AspiranteProfile, tags=["aspirante"])
     def get_me(
@@ -97,6 +121,82 @@ def create_app(
             update=payload,
             default_nombre=claims.nombre_sugerido,
         )
+
+    @app.get(
+        "/api/v1/catalogo/instituciones",
+        response_model=list[InstitucionOut],
+        tags=["catalogo"],
+    )
+    def list_instituciones(
+        _claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> list[InstitucionOut]:
+        return repo.list_instituciones()
+
+    @app.get(
+        "/api/v1/catalogo/instituciones/{institucion_id}/areas",
+        response_model=list[AreaDivisionOut],
+        tags=["catalogo"],
+    )
+    def list_areas(
+        institucion_id: UUID,
+        _claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> list[AreaDivisionOut]:
+        areas = repo.list_areas_by_institucion(institucion_id)
+        if areas is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Institución no encontrada.",
+            )
+        return areas
+
+    @app.get(
+        "/api/v1/catalogo/areas/{area_id}/carreras",
+        response_model=list[CarreraOut],
+        tags=["catalogo"],
+    )
+    def list_carreras(
+        area_id: UUID,
+        _claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> list[CarreraOut]:
+        carreras = repo.list_carreras_by_area(area_id)
+        if carreras is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Área o División no encontrada.",
+            )
+        return carreras
+
+    @app.get(
+        "/api/v1/catalogo/carreras/{carrera_id}/examen",
+        response_model=ExamenDetalleOut,
+        tags=["catalogo"],
+    )
+    def get_carrera_examen(
+        carrera_id: UUID,
+        _claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> ExamenDetalleOut:
+        examen = repo.get_examen_by_carrera(carrera_id)
+        if examen is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Carrera o Examen de admisión no encontrado.",
+            )
+        return examen
+
+    @app.get(
+        "/api/v1/catalogo/materias",
+        response_model=list[MateriaTaxonomiaOut],
+        tags=["catalogo"],
+    )
+    def list_materias(
+        _claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> list[MateriaTaxonomiaOut]:
+        return repo.list_materias_taxonomia()
 
     return app
 

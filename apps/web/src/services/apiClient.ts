@@ -1,4 +1,11 @@
 import { ApiClient, ApiError, AspirantePerfil, TemaPreferido } from '../types/auth';
+import {
+  AreaCatalogo,
+  CarreraCatalogo,
+  ExamenDetalleCatalogo,
+  InstitucionCatalogo,
+  MateriaTaxonomiaCatalogo,
+} from '../types/catalogo';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 
@@ -28,21 +35,25 @@ export function createApiClient(
 ): ApiClient {
   const normalizedBase = baseUrl.replace(/\/+$/, '');
 
+  async function authorizedGet<T>(path: string, accessToken: string): Promise<T> {
+    const response = await fetchFn(`${normalizedBase}${path}`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+    if (!response.ok) {
+      const detail = await parseErrorDetail(response);
+      throw new ApiError(response.status, detail);
+    }
+
+    return (await response.json()) as T;
+  }
+
   return {
-    async getMe(accessToken: string): Promise<AspirantePerfil> {
-      const response = await fetchFn(`${normalizedBase}/api/v1/me`, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      });
-
-      if (!response.ok) {
-        const detail = await parseErrorDetail(response);
-        throw new ApiError(response.status, detail);
-      }
-
-      return (await response.json()) as AspirantePerfil;
+    getMe(accessToken: string): Promise<AspirantePerfil> {
+      return authorizedGet<AspirantePerfil>('/api/v1/me', accessToken);
     },
 
     async updateTheme(accessToken: string, tema: TemaPreferido): Promise<AspirantePerfil> {
@@ -61,6 +72,35 @@ export function createApiClient(
       }
 
       return (await response.json()) as AspirantePerfil;
+    },
+
+    getInstituciones(accessToken: string): Promise<InstitucionCatalogo[]> {
+      return authorizedGet<InstitucionCatalogo[]>('/api/v1/catalogo/instituciones', accessToken);
+    },
+
+    getAreas(accessToken: string, institucionId: string): Promise<AreaCatalogo[]> {
+      return authorizedGet<AreaCatalogo[]>(
+        `/api/v1/catalogo/instituciones/${encodeURIComponent(institucionId)}/areas`,
+        accessToken,
+      );
+    },
+
+    getCarreras(accessToken: string, areaId: string): Promise<CarreraCatalogo[]> {
+      return authorizedGet<CarreraCatalogo[]>(
+        `/api/v1/catalogo/areas/${encodeURIComponent(areaId)}/carreras`,
+        accessToken,
+      );
+    },
+
+    getExamenDetalle(accessToken: string, carreraId: string): Promise<ExamenDetalleCatalogo> {
+      return authorizedGet<ExamenDetalleCatalogo>(
+        `/api/v1/catalogo/carreras/${encodeURIComponent(carreraId)}/examen`,
+        accessToken,
+      );
+    },
+
+    getMateriasTaxonomia(accessToken: string): Promise<MateriaTaxonomiaCatalogo[]> {
+      return authorizedGet<MateriaTaxonomiaCatalogo[]>('/api/v1/catalogo/materias', accessToken);
     },
   };
 }

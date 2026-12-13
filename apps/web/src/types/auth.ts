@@ -1,3 +1,11 @@
+import {
+  AreaCatalogo,
+  CarreraCatalogo,
+  ExamenDetalleCatalogo,
+  InstitucionCatalogo,
+  MateriaTaxonomiaCatalogo,
+} from './catalogo';
+
 export type TemaPreferido = 'claro' | 'oscuro';
 
 export interface AspirantePerfil {
@@ -35,4 +43,9 @@ export class ApiError extends Error {
 export interface ApiClient {
   getMe(accessToken: string): Promise<AspirantePerfil>;
   updateTheme(accessToken: string, tema: TemaPreferido): Promise<AspirantePerfil>;
+  getInstituciones(accessToken: string): Promise<InstitucionCatalogo[]>;
+  getAreas(accessToken: string, institucionId: string): Promise<AreaCatalogo[]>;
+  getCarreras(accessToken: string, areaId: string): Promise<CarreraCatalogo[]>;
+  getExamenDetalle(accessToken: string, carreraId: string): Promise<ExamenDetalleCatalogo>;
+  getMateriasTaxonomia(accessToken: string): Promise<MateriaTaxonomiaCatalogo[]>;
 }

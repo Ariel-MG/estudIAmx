@@ -165,6 +165,8 @@ export function App({ authClient: injectedAuth, apiClient: injectedApi }: AppPro
   return (
     <CuentaShell
       profile={state.profile}
+      accessToken={state.session.accessToken}
+      apiClient={apiClient}
       theme={theme}
       onToggleTheme={handleToggleTheme}
       onSignOut={handleSignOut}

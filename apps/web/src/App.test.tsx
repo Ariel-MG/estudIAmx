@@ -42,6 +42,205 @@ function createMockApiClient(overrides: Partial<ApiClient> = {}): ApiClient {
       ...defaultProfile,
       tema_preferido: tema,
     })),
+    getInstituciones: vi.fn(async () => [
+      {
+        id: 'inst-unam',
+        slug: 'unam',
+        nombre: 'Universidad Nacional Autónoma de México',
+        nombre_corto: 'UNAM',
+        descripcion: 'Pase reglamentado y examen de selección.',
+      },
+      {
+        id: 'inst-uam',
+        slug: 'uam',
+        nombre: 'Universidad Autónoma Metropolitana',
+        nombre_corto: 'UAM',
+        descripcion: 'Examen por división con ponderación de promedio.',
+      },
+      {
+        id: 'inst-inbal',
+        slug: 'inbal',
+        nombre: 'Instituto Nacional de Bellas Artes y Literatura',
+        nombre_corto: 'INBAL',
+        descripcion: 'Evaluación teórica y componentes prácticos.',
+      },
+    ]),
+    getAreas: vi.fn(async (_token, institucionId) => {
+      if (institucionId === 'inst-uam') {
+        return [
+          {
+            id: 'area-cad',
+            institucion_id: 'inst-uam',
+            slug: 'cad',
+            nombre: 'División CAD',
+            descripcion: 'Ciencias y Artes para el Diseño',
+          },
+        ];
+      }
+      if (institucionId === 'inst-inbal') {
+        return [
+          {
+            id: 'area-esmeralda',
+            institucion_id: 'inst-inbal',
+            slug: 'esmeralda',
+            nombre: 'ENPEG La Esmeralda',
+            descripcion: 'Artes Visuales',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'area-4',
+          institucion_id: 'inst-unam',
+          slug: 'area-4',
+          nombre: 'Área 4: Humanidades y Artes',
+          descripcion: 'Artes y Diseño',
+        },
+      ];
+    }),
+    getCarreras: vi.fn(async (_token, areaId) => {
+      if (areaId === 'area-cad') {
+        return [
+          {
+            id: 'car-uam-di',
+            area_id: 'area-cad',
+            slug: 'diseno-industrial',
+            nombre: 'Diseño Industrial (UAM)',
+            examen_id: 'ex-uam-cad',
+            nota_admision: null,
+          },
+        ];
+      }
+      if (areaId === 'area-esmeralda') {
+        return [
+          {
+            id: 'car-inbal-av',
+            area_id: 'area-esmeralda',
+            slug: 'artes-visuales',
+            nombre: 'Artes Visuales (INBAL)',
+            examen_id: 'ex-inbal',
+            nota_admision: null,
+          },
+        ];
+      }
+      return [
+        {
+          id: 'car-unam-di',
+          area_id: 'area-4',
+          slug: 'diseno-industrial',
+          nombre: 'Diseño Industrial (UNAM)',
+          examen_id: 'ex-unam-4',
+          nota_admision: 'También se imparte en Área 1.',
+        },
+      ];
+    }),
+    getExamenDetalle: vi.fn(async (_token, carreraId) => {
+      if (carreraId === 'car-uam-di') {
+        return {
+          id: 'ex-uam-cad',
+          nombre: 'Examen UAM División CAD',
+          institucion_nombre: 'UAM',
+          area_nombre: 'División CAD',
+          carrera_nombre: 'Diseño Industrial (UAM)',
+          num_incisos: 5,
+          duracion_minutos: 120,
+          total_reactivos: 80,
+          reglas_ponderacion: {
+            tipo: 'ponderado_bachillerato',
+            peso_examen: 0.7,
+            peso_promedio: 0.3,
+            promedio_minimo: 7.0,
+          },
+          secciones_teoricas: [
+            {
+              id: 'sec-uam-1',
+              nombre: 'Razonamiento y Conocimientos CAD',
+              orden: 1,
+              materias: [
+                {
+                  materia_id: 'mat-mat',
+                  materia_nombre: 'Matemáticas',
+                  num_reactivos: 30,
+                  peso_porcentaje: 37.5,
+                },
+              ],
+            },
+          ],
+          componentes_practicos: [],
+        };
+      }
+      if (carreraId === 'car-inbal-av') {
+        return {
+          id: 'ex-inbal',
+          nombre: 'Admisión INBAL Artes Visuales',
+          institucion_nombre: 'INBAL',
+          area_nombre: 'ENPEG La Esmeralda',
+          carrera_nombre: 'Artes Visuales (INBAL)',
+          num_incisos: 4,
+          duracion_minutos: 90,
+          total_reactivos: 50,
+          reglas_ponderacion: { tipo: 'aciertos_directos', peso_examen: 1 },
+          secciones_teoricas: [],
+          componentes_practicos: [
+            {
+              id: 'cp-1',
+              nombre: 'Taller práctico de dibujo',
+              descripcion: 'Evaluación presencial de composición y trazo.',
+              obligatorio: true,
+            },
+          ],
+        };
+      }
+      return {
+        id: 'ex-unam-4',
+        nombre: 'Examen UNAM Área 4',
+        institucion_nombre: 'UNAM',
+        area_nombre: 'Área 4: Humanidades y Artes',
+        carrera_nombre: 'Diseño Industrial (UNAM)',
+        num_incisos: 4,
+        duracion_minutos: 180,
+        total_reactivos: 120,
+        reglas_ponderacion: { tipo: 'aciertos_directos', peso_examen: 1 },
+        secciones_teoricas: [
+          {
+            id: 'sec-unam-1',
+            nombre: 'Sección única',
+            orden: 1,
+            materias: [
+              {
+                materia_id: 'mat-mat',
+                materia_nombre: 'Matemáticas',
+                num_reactivos: 22,
+                peso_porcentaje: 18.3,
+              },
+            ],
+          },
+        ],
+        componentes_practicos: [],
+      };
+    }),
+    getMateriasTaxonomia: vi.fn(async () => [
+      {
+        id: 'mat-mat',
+        slug: 'matematicas',
+        nombre: 'Matemáticas',
+        examenes_que_la_comparten: ['UNAM Área 4', 'UAM División CAD'],
+        temas: [
+          {
+            id: 'tema-arit',
+            slug: 'aritmetica',
+            nombre: 'Aritmética básica',
+            prerrequisito_ids: [],
+          },
+          {
+            id: 'tema-alg',
+            slug: 'algebra',
+            nombre: 'Álgebra lineal',
+            prerrequisito_ids: ['tema-arit'],
+          },
+        ],
+      },
+    ]),
     ...overrides,
   };
 }
@@ -175,9 +374,43 @@ describe('estudIAmx Web Shell & Auth', () => {
     const backButton = screen.getByRole('button', { name: 'Lista' });
     await user.click(backButton);
 
-    const selectedRow = screen.getByRole('button', { name: /Resumen del piloto/i });
+    const selectedRow = screen.getByRole('button', { name: /Catálogo académico/i });
     expect(selectedRow).toHaveAttribute('aria-current', 'true');
     expect(selectedRow).toHaveFocus();
+  });
+
+  it('explora Institución -> Área -> Carrera y muestra ponderación UAM 70/30, prácticos INBAL y taxonomía compartida', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    expect(await screen.findByRole('heading', { name: 'Examen UNAM Área 4' })).toBeInTheDocument();
+    expect(screen.getByText('180 min')).toBeInTheDocument();
+    expect(screen.getByText('120')).toBeInTheDocument();
+
+    const instSelect = screen.getByLabelText('Institución');
+    await user.selectOptions(instSelect, 'inst-uam');
+
+    expect(await screen.findByRole('heading', { name: 'Examen UAM División CAD' })).toBeInTheDocument();
+    expect(screen.getByText(/70% examen \+ 30% promedio de bachillerato/i)).toBeInTheDocument();
+    expect(screen.getByText('80')).toBeInTheDocument();
+
+    await user.selectOptions(instSelect, 'inst-inbal');
+    expect(await screen.findByRole('heading', { name: 'Admisión INBAL Artes Visuales' })).toBeInTheDocument();
+    expect(screen.getByText('Taller práctico de dibujo')).toBeInTheDocument();
+
+    const materiasTab = screen.getByRole('tab', { name: 'Materias y Temas canónicos' });
+    await user.click(materiasTab);
+
+    expect(await screen.findByRole('heading', { name: 'Matemáticas' })).toBeInTheDocument();
+    expect(screen.getByText('UNAM Área 4')).toBeInTheDocument();
+    expect(screen.getByText('UAM División CAD')).toBeInTheDocument();
+    expect(screen.getByText('Prerrequisito: Aritmética básica')).toBeInTheDocument();
   });
 
   it('omite el separador y muestra solo el correo cuando nombre es null', async () => {

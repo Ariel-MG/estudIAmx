@@ -1856,7 +1856,7 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(apiClient.recalcularTrasPausa).toHaveBeenCalledTimes(1);
   });
 
-  it('cursa Diagnóstico con "No la sé / Saltar" sin cronómetro visible y resuelve Punto de control', async () => {
+  it('cursa Diagnóstico en Modo Foco con "No la sé / Saltar" sin cronómetro visible, persiste y limpia snapshot, y resuelve Punto de control', async () => {
     const user = userEvent.setup();
     const authClient = createMockAuthClient({
       accessToken: 'valid-token',
@@ -1871,14 +1871,25 @@ describe('estudIAmx Web Shell & Auth', () => {
 
     expect(await screen.findByText('1 de 2')).toBeInTheDocument();
     expect(screen.getByText('Diagnóstico sin cronómetro')).toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+    expect(localStorage.getItem('estudiamx:diagnostico_active_block')).not.toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'No la sé / Saltar' }));
     expect(await screen.findByText('2 de 2')).toBeInTheDocument();
+
+    const storedAfterSkip = JSON.parse(
+      localStorage.getItem('estudiamx:diagnostico_active_block') ?? 'null',
+    );
+    expect(storedAfterSkip?.currentIdx).toBe(1);
+    expect(storedAfterSkip?.respuestas).toHaveLength(1);
+    expect(storedAfterSkip?.timestamp).toBeTruthy();
 
     await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
     await user.click(screen.getByRole('button', { name: 'Finalizar bloque' }));
 
     expect(await screen.findByRole('heading', { name: 'Resumen del mini-bloque' })).toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).toBeNull();
+    expect(localStorage.getItem('estudiamx:diagnostico_active_block')).toBeNull();
     expect(screen.getByText(/Aciertos: 1 \/ 2 · Saltados: 1/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Reasignar horas' }));
@@ -2240,6 +2251,131 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(screen.queryByRole('heading', { name: 'Sesión en pausa' })).not.toBeInTheDocument();
     expect(await screen.findByText(/Sesión guardada sin penalización/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Iniciar práctica en modo foco' })).toBeInTheDocument();
+  });
+
+  it('Diagnóstico: Pausar y salir de Foco + Escape con guarda, muestra Sesión en pausa tras remontar sin re-entrar automáticamente y reanuda en el reactivo exacto', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    const firstRender = render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar bloque' }));
+
+    expect(await screen.findByText('1 de 2')).toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+
+    // Contesta el primer reactivo y avanza al segundo
+    await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
+    await user.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(await screen.findByText('2 de 2')).toBeInTheDocument();
+
+    // Escape abre la guarda compartida y otro Escape la cancela sin salir de Foco
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: /Pausar y salir de Foco/i })).toBeInTheDocument();
+    expect(apiClient.completarDiagnosticoBloque).not.toHaveBeenCalled();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+
+    // Pausar y salir de Foco -> confirmar guarda -> sale de Foco preservando snapshot local sin completar
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir de Foco' }));
+    expect(screen.getByRole('dialog', { name: /Pausar y salir de Foco/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir' }));
+
+    expect(apiClient.completarDiagnosticoBloque).not.toHaveBeenCalled();
+    expect(document.querySelector('.shell-app.focus')).toBeNull();
+    expect(localStorage.getItem('estudiamx:diagnostico_active_block')).not.toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Sesión en pausa' })).toBeInTheDocument();
+    expect(screen.getByText('Reactivo 2 de 2')).toBeInTheDocument();
+
+    // Al remontar y volver a Diagnóstico: NO re-entra automáticamente a Modo Foco
+    firstRender.unmount();
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    expect(await screen.findByRole('heading', { name: 'Sesión en pausa' })).toBeInTheDocument();
+    expect(screen.getByText('Reactivo 2 de 2')).toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).toBeNull();
+    expect(auditSemantics()).toEqual([]);
+
+    // Reanudar vuelve exactamente al Reactivo 2 en Modo Foco y al finalizar envía todas las respuestas acumuladas
+    await user.click(screen.getByRole('button', { name: 'Reanudar' }));
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+    expect(await screen.findByText('2 de 2')).toBeInTheDocument();
+    expect(screen.getByText('Álgebra lineal')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
+    await user.click(screen.getByRole('button', { name: 'Finalizar bloque' }));
+
+    await waitFor(() => {
+      expect(apiClient.completarDiagnosticoBloque).toHaveBeenCalledTimes(1);
+    });
+    const [, bloqueId, respuestasSent] = vi.mocked(apiClient.completarDiagnosticoBloque).mock.calls[0];
+    expect(bloqueId).toBe('db-1');
+    expect(respuestasSent).toHaveLength(2);
+    expect(respuestasSent[0]).toMatchObject({
+      reactivo_id: 'r-1',
+      opcion_elegida: 'B',
+      saltado: false,
+    });
+    expect(respuestasSent[1]).toMatchObject({
+      reactivo_id: 'r-2',
+      opcion_elegida: 'B',
+      saltado: false,
+    });
+    expect(document.querySelector('.shell-app.focus')).toBeNull();
+    expect(localStorage.getItem('estudiamx:diagnostico_active_block')).toBeNull();
+  });
+
+  it('Diagnóstico: Descartar mini-bloque en pausa pide confirmación y limpia el snapshot local', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar bloque' }));
+    expect(await screen.findByText('1 de 2')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir de Foco' }));
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir' }));
+
+    expect(await screen.findByRole('heading', { name: 'Sesión en pausa' })).toBeInTheDocument();
+
+    // Abrir guarda de Descartar y cancelar conserva la sesión en pausa
+    await user.click(screen.getByRole('button', { name: 'Descartar' }));
+    const confirmDialog = screen.getByRole('dialog', {
+      name: /Descartar este mini-bloque/i,
+    });
+    expect(confirmDialog).toBeInTheDocument();
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Conservar en pausa' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sesión en pausa' })).toBeInTheDocument();
+    expect(localStorage.getItem('estudiamx:diagnostico_active_block')).not.toBeNull();
+
+    // Confirmar Descartar limpia snapshot local y permite iniciar otro bloque
+    await user.click(screen.getByRole('button', { name: 'Descartar' }));
+    const confirmDialog2 = screen.getByRole('dialog', {
+      name: /Descartar este mini-bloque/i,
+    });
+    await user.click(within(confirmDialog2).getByRole('button', { name: 'Descartar mini-bloque' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Sesión en pausa' })).not.toBeInTheDocument();
+    expect(localStorage.getItem('estudiamx:diagnostico_active_block')).toBeNull();
+    expect(apiClient.completarDiagnosticoBloque).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Iniciar bloque' })).toBeEnabled();
   });
 });
 

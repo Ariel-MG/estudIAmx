@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  FOCUS_PAUSE_EXIT_LABEL,
+  FocusLayerProvider,
+  useFocusSecondaryLayer,
+  useFocusSession,
+} from '../hooks/useFocusSession';
+import {
+  ActivePracticeSnapshot,
   enqueuePendingIntento,
   generateClientIntentoId,
   getPendingIntentos,
@@ -16,8 +23,10 @@ import {
   RegistrarIntentoResponse,
 } from '../types/practica';
 import { FichaConceptoCard } from './FichaConceptoCard';
+import { FocusConfirmDialog } from './FocusConfirmDialog';
 import { MaiaHilo } from './MaiaHilo';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
+import { PausedSessionCard } from './PausedSessionCard';
 import { ReactivoOpciones } from './ReactivoOpciones';
 import { contextoReactivoRevisado } from '../services/maiaContextos';
 
@@ -44,6 +53,7 @@ export function PracticaFocusView({
   const [showFicha, setShowFicha] = useState(false);
 
   const [session, setSession] = useState<IniciarPracticaResponse | null>(null);
+  const [pausedSnapshot, setPausedSnapshot] = useState<ActivePracticeSnapshot | null>(null);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedClave, setSelectedClave] = useState('');
   const [feedback, setFeedback] = useState<RegistrarIntentoResponse | null>(null);
@@ -66,6 +76,35 @@ export function PracticaFocusView({
   const accumulatedMsRef = useRef<number>(0);
   const lastActiveRef = useRef<number>(Date.now());
   const isPausedRef = useRef<boolean>(false);
+  const pauseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const fichaBtnRef = useRef<HTMLButtonElement | null>(null);
+  const reportBtnRef = useRef<HTMLButtonElement | null>(null);
+  const pausedHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusPausedPendingRef = useRef<boolean>(false);
+
+  const focus = useFocusSession<'pause-exit' | 'close-paused'>({
+    inFocus: Boolean(session),
+    onFocusChange,
+    guardPending: busy,
+  });
+
+  useFocusSecondaryLayer(
+    Boolean(session) && showFicha,
+    () => {
+      setShowFicha(false);
+      fichaBtnRef.current?.focus();
+    },
+    focus.layerContext,
+  );
+
+  useFocusSecondaryLayer(
+    Boolean(session) && showReportForm,
+    () => {
+      setShowReportForm(false);
+      reportBtnRef.current?.focus();
+    },
+    focus.layerContext,
+  );
 
   const temaSelectId = useId();
   const radioGroupName = useId();
@@ -103,11 +142,19 @@ export function PracticaFocusView({
     snapshotRestoredRef.current = true;
     const snap = loadActivePracticeSnapshot();
     if (snap && snap.session.reactivos.length > 0 && !initialLaunch) {
-      setSession(snap.session);
-      setCurrentIdx(Math.min(snap.currentIndex, snap.session.reactivos.length - 1));
-      onFocusChange(true);
+      setPausedSnapshot({
+        session: snap.session,
+        currentIndex: Math.max(0, Math.min(snap.currentIndex, snap.session.reactivos.length - 1)),
+      });
     }
-  }, [initialLaunch, onFocusChange]);
+  }, [initialLaunch]);
+
+  useEffect(() => {
+    if (!session && pausedSnapshot && focusPausedPendingRef.current) {
+      focusPausedPendingRef.current = false;
+      pausedHeadingRef.current?.focus();
+    }
+  }, [pausedSnapshot, session]);
 
   useEffect(() => {
     let active = true;
@@ -145,6 +192,7 @@ export function PracticaFocusView({
       setSelectedClave('');
       setShowSteps(false);
       setShowReportForm(false);
+      setShowFicha(false);
 
       try {
         const res = await apiClient.iniciarPractica(accessToken, {
@@ -155,20 +203,20 @@ export function PracticaFocusView({
           setError('No hay reactivos publicados disponibles para este Tema.');
           return;
         }
+        setPausedSnapshot(null);
         setSession(res);
         setCurrentIdx(0);
         accumulatedMsRef.current = 0;
         lastActiveRef.current = Date.now();
         isPausedRef.current = false;
         saveActivePracticeSnapshot({ session: res, currentIndex: 0 });
-        onFocusChange(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'No se pudo iniciar la práctica.');
       } finally {
         setBusy(false);
       }
     },
-    [accessToken, apiClient, onFocusChange],
+    [accessToken, apiClient],
   );
 
   useEffect(() => {
@@ -201,24 +249,60 @@ export function PracticaFocusView({
     };
   }, [session]);
 
-  const handleExitFocus = useCallback(
-    async (completada: boolean) => {
-      if (!session) {
-        onFocusChange(false);
-        return;
-      }
+  const handlePauseAndExit = useCallback(() => {
+    if (!session) return;
+    const snap: ActivePracticeSnapshot = { session, currentIndex: currentIdx };
+    saveActivePracticeSnapshot(snap);
+    focus.closeGuard();
+    focusPausedPendingRef.current = true;
+    setPausedSnapshot(snap);
+    setSession(null);
+    setFeedback(null);
+    setSelectedClave('');
+    setQueuedNotice(null);
+    setShowSteps(false);
+    setShowReportForm(false);
+    setShowFicha(false);
+    setError(null);
+  }, [currentIdx, focus, session]);
+
+  const handleResumePaused = useCallback(() => {
+    if (!pausedSnapshot) return;
+    const nextIdx = Math.max(
+      0,
+      Math.min(pausedSnapshot.currentIndex, pausedSnapshot.session.reactivos.length - 1),
+    );
+    setSession(pausedSnapshot.session);
+    setCurrentIdx(nextIdx);
+    setPausedSnapshot(null);
+    setSelectedClave('');
+    setFeedback(null);
+    setQueuedNotice(null);
+    setShowSteps(false);
+    setShowReportForm(false);
+    setShowFicha(false);
+    setError(null);
+    setSummaryNotice(null);
+    accumulatedMsRef.current = 0;
+    lastActiveRef.current = Date.now();
+    isPausedRef.current = false;
+  }, [pausedSnapshot]);
+
+  const handleCloseSession = useCallback(
+    async (targetSession: IniciarPracticaResponse, completada: boolean) => {
       setBusy(true);
       try {
-        await apiClient.cerrarPractica(accessToken, session.practica_sesion_id, completada);
+        await apiClient.cerrarPractica(accessToken, targetSession.practica_sesion_id, completada);
       } catch {
         // Closing early never penalizes even if offline
       } finally {
         saveActivePracticeSnapshot(null);
+        focus.closeGuard();
+        setPausedSnapshot(null);
         setSession(null);
         setFeedback(null);
         setSelectedClave('');
         setShowFicha(false);
-        onFocusChange(false);
         setBusy(false);
         setSummaryNotice(
           completada
@@ -227,22 +311,8 @@ export function PracticaFocusView({
         );
       }
     },
-    [accessToken, apiClient, onFocusChange, session],
+    [accessToken, apiClient, focus],
   );
-
-  useEffect(() => {
-    if (!session) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        void handleExitFocus(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [handleExitFocus, session]);
 
   async function handleToggleFicha(temaIdTarget: string) {
     if (showFicha) {
@@ -323,7 +393,7 @@ export function PracticaFocusView({
   function handleNextReactivo() {
     if (!session) return;
     if (currentIdx + 1 >= session.reactivos.length) {
-      void handleExitFocus(true);
+      void handleCloseSession(session, true);
       return;
     }
     const nextIdx = currentIdx + 1;
@@ -385,36 +455,50 @@ export function PracticaFocusView({
     const canAdvance = Boolean(feedback || queuedNotice);
 
     return (
-      <div className="detail-grid">
-        <div className="detail-topbar">
-          <div>
-            <strong>{session.tema_nombre}</strong>
-            <p className="caption tabular-num">
-              Reactivo {currentIdx + 1} de {session.reactivos.length}
-            </p>
-          </div>
-          <div className="badge-row">
-            {session.ficha_disponible && (
+      <FocusLayerProvider value={focus.layerContext}>
+        <div className="detail-grid">
+          <div className="detail-topbar">
+            <div>
+              <strong>{session.tema_nombre}</strong>
+              <p className="caption tabular-num">
+                Reactivo {currentIdx + 1} de {session.reactivos.length}
+              </p>
+            </div>
+            <div className="badge-row">
+              {session.ficha_disponible && (
+                <button
+                  ref={fichaBtnRef}
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  aria-expanded={showFicha}
+                  onClick={() => void handleToggleFicha(session.tema_id)}
+                >
+                  {showFicha ? 'Ocultar Ficha' : 'Ver Ficha de concepto'}
+                </button>
+              )}
               <button
+                ref={pauseBtnRef}
                 type="button"
                 className="btn"
                 disabled={busy}
-                aria-expanded={showFicha}
-                onClick={() => void handleToggleFicha(session.tema_id)}
+                onClick={() => focus.requestPauseExit()}
               >
-                {showFicha ? 'Ocultar Ficha' : 'Ver Ficha de concepto'}
+                {FOCUS_PAUSE_EXIT_LABEL}
               </button>
-            )}
-            <button
-              type="button"
-              className="btn"
-              disabled={busy}
-              onClick={() => void handleExitFocus(false)}
-            >
-              Salir de Foco
-            </button>
+            </div>
           </div>
-        </div>
+
+          <FocusConfirmDialog
+            open={focus.activeGuard === 'pause-exit'}
+            title="¿Pausar y salir de Foco?"
+            description="Tu avance se conserva localmente para retomar exactamente en este reactivo sin penalización."
+            cancelLabel="Seguir en la práctica"
+            confirmLabel="Pausar y salir"
+            returnFocusRef={pauseBtnRef}
+            onConfirm={handlePauseAndExit}
+            onCancel={focus.closeGuard}
+          />
 
         {error && (
           <div className="notice-box" role="status">
@@ -428,8 +512,10 @@ export function PracticaFocusView({
           <div className="detail-topbar">
             <span className="state-badge planned">{reactivo.estilo_etiqueta}</span>
             <button
+              ref={reportBtnRef}
               type="button"
               className="btn text"
+              aria-expanded={showReportForm}
               onClick={() => setShowReportForm((prev) => !prev)}
             >
               Reportar error
@@ -634,7 +720,8 @@ export function PracticaFocusView({
             </div>
           )}
         </article>
-      </div>
+        </div>
+      </FocusLayerProvider>
     );
   }
 
@@ -668,52 +755,93 @@ export function PracticaFocusView({
         </div>
       )}
 
-      <section className="card detail-grid" aria-labelledby="practica-launcher-heading">
-        <h3 id="practica-launcher-heading">Sesión de estudio focalizada</h3>
-        <p className="small muted">
-          Elige un Tema para consultar su Ficha de concepto o iniciar una Práctica en Modo foco.
-        </p>
+      {pausedSnapshot ? (
+        <>
+          <PausedSessionCard
+            contextTitle={pausedSnapshot.session.tema_nombre}
+            progressText={`Reactivo ${
+              Math.max(
+                0,
+                Math.min(pausedSnapshot.currentIndex, pausedSnapshot.session.reactivos.length - 1),
+              ) + 1
+            } de ${pausedSnapshot.session.reactivos.length}`}
+            statusText="Tu avance está guardado localmente. Puedes reanudar en el mismo reactivo o cerrar la sesión."
+            discardLabel="Cerrar sesión"
+            discardAriaLabel="Cerrar sesión de práctica"
+            busy={busy}
+            headingRef={pausedHeadingRef}
+            onResume={handleResumePaused}
+            onRequestDiscard={() => focus.openGuard('close-paused')}
+          />
 
-        <div className="form-field">
-          <label htmlFor={temaSelectId}>Tema de estudio</label>
-          <select
-            id={temaSelectId}
-            value={selectedTemaId}
-            onChange={(e) => {
-              setSelectedTemaId(e.target.value);
-              setShowFicha(false);
-            }}
-            disabled={allTemas.length === 0}
-          >
-            {allTemas.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </div>
+          <FocusConfirmDialog
+            open={focus.activeGuard === 'close-paused'}
+            title="¿Cerrar esta sesión de práctica?"
+            description="La sesión se cerrará como parcial en el servidor. Los intentos que ya verificaste se conservan sin penalización."
+            cancelLabel="Conservar en pausa"
+            confirmLabel="Cerrar sesión de práctica"
+            confirmVariant="warning"
+            pending={busy}
+            onConfirm={() => void handleCloseSession(pausedSnapshot.session, false)}
+            onCancel={focus.closeGuard}
+          />
+        </>
+      ) : (
+        <>
+          <section className="card detail-grid" aria-labelledby="practica-launcher-heading">
+            <h3 id="practica-launcher-heading">Sesión de estudio focalizada</h3>
+            <p className="small muted">
+              Elige un Tema para consultar su Ficha de concepto o iniciar una Práctica en Modo foco.
+            </p>
 
-        <div className="block-actions">
-          <button
-            type="button"
-            className="btn"
-            disabled={busy || !selectedTemaId}
-            onClick={() => void handleToggleFicha(selectedTemaId)}
-          >
-            {showFicha ? 'Ocultar Ficha de concepto' : 'Consultar Ficha de concepto'}
-          </button>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={busy || !selectedTemaId}
-            onClick={() => void startSession(selectedTemaId, null)}
-          >
-            Iniciar práctica en modo foco
-          </button>
-        </div>
-      </section>
+            <div className="form-field">
+              <label htmlFor={temaSelectId}>Tema de estudio</label>
+              <select
+                id={temaSelectId}
+                value={selectedTemaId}
+                onChange={(e) => {
+                  setSelectedTemaId(e.target.value);
+                  setShowFicha(false);
+                }}
+                disabled={allTemas.length === 0}
+              >
+                {allTemas.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-      {showFicha && ficha && <FichaConceptoCard ficha={ficha} accessToken={accessToken} maiaStream={apiClient.streamMaiaHilo} />}
+            <div className="block-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || !selectedTemaId}
+                onClick={() => void handleToggleFicha(selectedTemaId)}
+              >
+                {showFicha ? 'Ocultar Ficha de concepto' : 'Consultar Ficha de concepto'}
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy || !selectedTemaId}
+                onClick={() => void startSession(selectedTemaId, null)}
+              >
+                Iniciar práctica en modo foco
+              </button>
+            </div>
+          </section>
+
+          {showFicha && ficha && (
+            <FichaConceptoCard
+              ficha={ficha}
+              accessToken={accessToken}
+              maiaStream={apiClient.streamMaiaHilo}
+            />
+          )}
+        </>
+      )}
     </div>
   );
 }

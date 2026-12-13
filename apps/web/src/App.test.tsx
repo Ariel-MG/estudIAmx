@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -1317,6 +1317,21 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(screen.getByRole('radio', { name: /^Opción E\b/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
+    expect(screen.getByRole('radio', { name: /^Opción B\b/ })).toHaveFocus();
+
+    // Precedencia: Escape con inciso enfocado abre guarda sin cerrar en servidor
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: /Pausar y salir de Foco/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Seguir en la práctica' })).toHaveFocus();
+    expect(apiClient.cerrarPractica).not.toHaveBeenCalled();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+
+    // Escape estando abierta la guarda la cancela y devuelve el foco al Reactivo en Modo Foco
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Opción B\b/ })).toHaveFocus();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+
     await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
 
     expect(await screen.findByText('Correcto.')).toBeInTheDocument();
@@ -1326,9 +1341,16 @@ describe('estudIAmx Web Shell & Auth', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar reporte' }));
     expect(await screen.findByText(/Reactivo enviado a cuarentena/i)).toBeInTheDocument();
 
-    await user.keyboard('{Escape}');
-    expect(apiClient.cerrarPractica).toHaveBeenCalledWith('valid-token', 'ps-1', false);
-    expect(await screen.findByText(/Sesión guardada sin penalización/i)).toBeInTheDocument();
+    // Pulsar "Pausar y salir de Foco" -> confirmar "Pausar y salir" suspende localmente sin cerrar en servidor
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir de Foco' }));
+    expect(screen.getByRole('dialog', { name: /Pausar y salir de Foco/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir' }));
+
+    expect(apiClient.cerrarPractica).not.toHaveBeenCalled();
+    expect(document.querySelector('.shell-app.focus')).toBeNull();
+    expect(localStorage.getItem('estudiamx:practica_active_session')).not.toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Sesión en pausa' })).toBeInTheDocument();
+    expect(screen.getByText(/Reactivo 1 de 1/i)).toBeInTheDocument();
 
     // Sanitización de SVG contra XSS
     const cleaned = sanitizeSvgMarkup(
@@ -1363,7 +1385,8 @@ describe('estudIAmx Web Shell & Auth', () => {
       await screen.findByText(/Sin conexión: intento guardado localmente/i),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Salir de Foco' }));
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir de Foco' }));
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir' }));
     await user.click(await screen.findByRole('button', { name: 'Sincronizar pendientes' }));
 
     expect(apiClient.sincronizarIntentosPractica).toHaveBeenCalledTimes(1);
@@ -1461,7 +1484,8 @@ describe('estudIAmx Web Shell & Auth', () => {
       nota_breve: undefined,
     });
 
-    await user.click(screen.getByRole('button', { name: 'Salir de Foco' }));
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir de Foco' }));
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir' }));
 
     // Cuaderno de errores: filtros y Repasar pendientes
     await user.click(screen.getByRole('button', { name: 'Cuaderno de errores' }));
@@ -1600,8 +1624,194 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(solicitudes[0].contexto.tipo).toBe('reactivo');
     expect(solicitudes[0].contexto.detalle).toContain('Elegiste: B');
 
+    // Con MaiaHilo abierto en Foco: primer Escape cierra MaIA sin abrir guarda ni salir
     await user.keyboard('{Escape}');
-    expect(apiClient.cerrarPractica).toHaveBeenCalledWith('valid-token', 'ps-1', false);
+    expect(screen.queryByLabelText(/tu duda/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+    expect(apiClient.cerrarPractica).not.toHaveBeenCalled();
+
+    // Segundo Escape sin paneles abiertos sí abre la guarda
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: /Pausar y salir de Foco/i })).toBeInTheDocument();
+    expect(apiClient.cerrarPractica).not.toHaveBeenCalled();
+  });
+
+  it('respeta precedencia de Escape en Práctica: cierra reporte, MaIA en Ficha y Ficha antes de abrir guarda', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient({
+      streamMaiaHilo: () =>
+        (async function* () {
+          yield { tipo: 'inicio' as const, limite_turnos: 5, turno: 1 };
+        })(),
+    });
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar práctica en modo foco' }));
+    await screen.findByText('Estilo UAM');
+
+    // 1. Reportar error abierto -> Escape cierra el reporte sin abrir guarda
+    await user.click(screen.getByRole('button', { name: 'Reportar error' }));
+    expect(screen.getByLabelText('Motivo del reporte')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByLabelText('Motivo del reporte')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // 2. Ficha abierta + MaIA dentro de Ficha abierto -> Escape cierra MaIA primero, luego Ficha, luego abre guarda
+    await user.click(screen.getByRole('button', { name: 'Ver Ficha de concepto' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Pendiente y ecuación de la recta' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Preguntar a MaIA sobre este Tema/i }));
+    expect(screen.getByLabelText(/Tu duda sobre esta vista/i)).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByLabelText(/Tu duda sobre esta vista/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Pendiente y ecuación de la recta' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(
+      screen.queryByRole('heading', { name: 'Pendiente y ecuación de la recta' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: /Pausar y salir de Foco/i })).toBeInTheDocument();
+    expect(apiClient.cerrarPractica).not.toHaveBeenCalled();
+
+    // Cancelar guarda con Escape devuelve el foco al Reactivo y sale limpio al confirmar
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('muestra Sesión en pausa sin re-entrar automáticamente tras remontar, reanuda en el reactivo exacto y pide confirmación al cerrar', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient({
+      iniciarPractica: vi.fn(async () => ({
+        practica_sesion_id: 'ps-multi',
+        tema_id: 'tema-arit',
+        tema_nombre: 'Aritmética básica',
+        bloque_id: null,
+        ficha_disponible: false,
+        reactivos: [
+          {
+            id: 'r-1',
+            tema_id: 'tema-arit',
+            examen_referencia_nombre: 'UAM División CAD',
+            estilo_etiqueta: 'Estilo UAM',
+            num_incisos: 4,
+            tiempo_objetivo_seg: 60,
+            enunciado_md: 'Primer reactivo de la sesión.',
+            estimulo_tipo: 'ninguno' as const,
+            estimulo_contenido: null,
+            opciones: [
+              { clave: 'A', texto_md: '1' },
+              { clave: 'B', texto_md: '2' },
+              { clave: 'C', texto_md: '3' },
+              { clave: 'D', texto_md: '4' },
+            ],
+          },
+          {
+            id: 'r-2',
+            tema_id: 'tema-arit',
+            examen_referencia_nombre: 'UAM División CAD',
+            estilo_etiqueta: 'Estilo UAM',
+            num_incisos: 4,
+            tiempo_objetivo_seg: 60,
+            enunciado_md: 'Segundo reactivo de la sesión.',
+            estimulo_tipo: 'ninguno' as const,
+            estimulo_contenido: null,
+            opciones: [
+              { clave: 'A', texto_md: '5' },
+              { clave: 'B', texto_md: '6' },
+              { clave: 'C', texto_md: '7' },
+              { clave: 'D', texto_md: '8' },
+            ],
+          },
+        ],
+      })),
+    });
+
+    const firstRender = render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar práctica en modo foco' }));
+
+    expect(await screen.findByText('Primer reactivo de la sesión.')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
+    await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
+    await user.click(await screen.findByRole('button', { name: 'Siguiente reactivo' }));
+
+    expect(await screen.findByText('Segundo reactivo de la sesión.')).toBeInTheDocument();
+    expect(screen.getByText('Reactivo 2 de 2')).toBeInTheDocument();
+
+    // Pausar y salir de Foco en el reactivo 2
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir de Foco' }));
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir' }));
+    expect(apiClient.cerrarPractica).not.toHaveBeenCalled();
+    expect(document.querySelector('.shell-app.focus')).toBeNull();
+
+    // Simular recarga / regreso a Práctica: NO re-entra automáticamente a Modo Foco
+    firstRender.unmount();
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
+
+    expect(await screen.findByRole('heading', { name: 'Sesión en pausa' })).toBeInTheDocument();
+    expect(screen.getByText('Reactivo 2 de 2')).toBeInTheDocument();
+    expect(document.querySelector('.shell-app.focus')).toBeNull();
+    expect(auditSemantics()).toEqual([]);
+
+    // Reanudar vuelve exactamente al reactivo 2 en Modo Foco
+    await user.click(screen.getByRole('button', { name: 'Reanudar' }));
+    expect(document.querySelector('.shell-app.focus')).not.toBeNull();
+    expect(await screen.findByText('Segundo reactivo de la sesión.')).toBeInTheDocument();
+    expect(screen.getByText('Reactivo 2 de 2')).toBeInTheDocument();
+
+    // Pausar de nuevo y probar Cerrar sesión con confirmación
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir de Foco' }));
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Cerrar sesión de práctica' }));
+    expect(
+      screen.getByRole('dialog', { name: /Cerrar esta sesión de práctica/i }),
+    ).toBeInTheDocument();
+    expect(apiClient.cerrarPractica).not.toHaveBeenCalled();
+
+    // Cancelar conserva la sesión en pausa y el snapshot
+    await user.click(screen.getByRole('button', { name: 'Conservar en pausa' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sesión en pausa' })).toBeInTheDocument();
+    expect(localStorage.getItem('estudiamx:practica_active_session')).not.toBeNull();
+
+    // Confirmar Cerrar sesión cierra parcialmente en servidor y limpia snapshot
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión de práctica' }));
+    const dialog = screen.getByRole('dialog', { name: /Cerrar esta sesión de práctica/i });
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar sesión de práctica' }));
+
+    await waitFor(() => {
+      expect(apiClient.cerrarPractica).toHaveBeenCalledWith('valid-token', 'ps-multi', false);
+    });
+    expect(localStorage.getItem('estudiamx:practica_active_session')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Sesión en pausa' })).not.toBeInTheDocument();
+    expect(await screen.findByText(/Sesión guardada sin penalización/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Iniciar práctica en modo foco' })).toBeInTheDocument();
   });
 });
 

@@ -1,8 +1,9 @@
-import { FormEvent, KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import avatarClaro from '../assets/logos/claro/MaIA-avatar.svg';
 import avatarOscuro from '../assets/logos/oscuro/MaIA-avatar.svg';
 import avatar16Claro from '../assets/logos/claro/MaIA-avatar-16.svg';
 import avatar16Oscuro from '../assets/logos/oscuro/MaIA-avatar-16.svg';
+import { useFocusSecondaryLayer } from '../hooks/useFocusSession';
 import { ContextoMaia, MaiaStreamFn, TipoContextoMaia } from '../types/maia';
 import { Icon } from './Icon';
 import { MathContent } from './MathContent';
@@ -101,6 +102,31 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta, discreto = f
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  const cerrar = useCallback(() => {
+    abortRef.current?.abort();
+    hiloIdRef.current = null;
+    setAbierto(false);
+    setEntradas([]);
+    setAviso(null);
+    setBorrador('');
+    setAnuncio('');
+    requestAnimationFrame(() => disparadorRef.current?.focus());
+  }, []);
+
+  const hasFocusScope = useFocusSecondaryLayer(abierto, cerrar);
+
+  useEffect(() => {
+    if (hasFocusScope || !abierto) return;
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      cerrar();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [abierto, cerrar, hasFocusScope]);
+
   if (!stream || (contexto.tipo === 'reactivo' && contexto.en_simulacro)) {
     return null;
   }
@@ -197,17 +223,6 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta, discreto = f
     requestAnimationFrame(() => campoRef.current?.focus());
   }
 
-  function cerrar() {
-    abortRef.current?.abort();
-    hiloIdRef.current = null;
-    setAbierto(false);
-    setEntradas([]);
-    setAviso(null);
-    setBorrador('');
-    setAnuncio('');
-    requestAnimationFrame(() => disparadorRef.current?.focus());
-  }
-
   if (!abierto && discreto) {
     return (
       <button
@@ -241,7 +256,11 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta, discreto = f
   }
 
   return (
-    <section id={panelId} className="maia-hilo" aria-labelledby={tituloId}>
+    <section
+      id={panelId}
+      className="maia-hilo"
+      aria-labelledby={tituloId}
+    >
       <header className="maia-hilo__cabecera">
         <img src={avatarClaro} alt="" width={32} height={32} className="maia-avatar maia-avatar--claro" />
         <img src={avatarOscuro} alt="" width={32} height={32} className="maia-avatar maia-avatar--oscuro" />

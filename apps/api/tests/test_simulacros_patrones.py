@@ -48,6 +48,7 @@ BASE_MIGRATIONS = [
     MIGRATIONS_DIR / "0010_cuaderno_errores.sql",
     MIGRATIONS_DIR / "0012_simulacros_patrones_reajuste.sql",
     MIGRATIONS_DIR / "0013_maia_uso_llm.sql",
+    MIGRATIONS_DIR / "0014_material_personal_privado.sql",
     MIGRATIONS_DIR / "0015_revision_simulacros_maia_rls.sql",
 ]
 MIGRACION_0012 = MIGRATIONS_DIR / "0012_simulacros_patrones_reajuste.sql"

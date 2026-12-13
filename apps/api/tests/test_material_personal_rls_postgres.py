@@ -114,8 +114,10 @@ def dsn() -> Generator[str, None, None]:
             conn.execute(STORAGE_SHIM_SQL)
             for migracion in _migraciones():
                 conn.execute(migracion.read_text(encoding="utf-8"))
-            # Aditiva e idempotente.
-            conn.execute(MIGRACION_MATERIAL.read_text(encoding="utf-8"))
+            # Aditiva e idempotente (se reaplica junto con las migraciones posteriores).
+            for migracion in _migraciones():
+                if migracion.name >= MIGRACION_MATERIAL.name:
+                    conn.execute(migracion.read_text(encoding="utf-8"))
             conn.execute(
                 "INSERT INTO public.pilot_whitelist (email, active) VALUES (%s, true), (%s, true), "
                 "(%s, true) ON CONFLICT DO NOTHING",
@@ -204,17 +206,13 @@ def test_otro_aspirante_no_puede_leer_ni_borrar_metadatos_ni_fragmentos(
             assert all(CENTINELA not in r[0] for r in cur.fetchall())
             cur.execute("SELECT * FROM public.material_personal WHERE id = %s", (mat_a.id,))
             assert cur.fetchall() == []
-            cur.execute("DELETE FROM public.material_personal WHERE id = %s", (mat_a.id,))
-            assert cur.rowcount == 0
-            cur.execute(
-                "DELETE FROM public.material_personal_fragmentos WHERE material_id = %s",
-                (mat_a.id,),
-            )
-            assert cur.rowcount == 0
         conn.commit()
 
-        # Sin privilegios de escritura directa: la ingesta solo la hace el backend.
+        # Sin privilegios de escritura ni borrado directo: la ingesta y el borrado (que
+        # también limpia Storage) solo los hace el backend.
         for sql, params in (
+            ("DELETE FROM public.material_personal WHERE id = %s", (mat_a.id,)),
+            ("DELETE FROM public.material_personal_fragmentos WHERE material_id = %s", (mat_a.id,)),
             ("UPDATE public.material_personal SET nombre_archivo = 'x' WHERE id = %s", (mat_a.id,)),
             (
                 (
@@ -381,3 +379,62 @@ def test_api_sobre_postgres_sube_ingiere_y_borra_todo(dsn: str) -> None:
         )
         assert cur.fetchone() == (0,)
     material_repo.close()
+
+
+def test_el_aspirante_no_puede_borrar_su_material_por_postgrest_ni_dejar_huerfano_storage(
+    dsn: str, dos_aspirantes
+) -> None:
+    a, _, mat_a, _ = dos_aspirantes
+    with psycopg.connect(dsn) as conn:
+        for sql, params in (
+            ("DELETE FROM public.material_personal WHERE id = %s", (mat_a.id,)),
+            ("DELETE FROM public.material_personal_fragmentos WHERE material_id = %s", (mat_a.id,)),
+        ):
+            with conn.cursor() as cur:
+                _sesion(cur, rol="authenticated", sub=a, email=EMAIL_A)
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    cur.execute(sql, params)
+            conn.rollback()
+        # Tampoco puede borrar el objeto de Storage por su cuenta (quedaría un registro roto).
+        with conn.cursor() as cur:
+            _sesion(cur, rol="authenticated", sub=a, email=EMAIL_A)
+            cur.execute("DELETE FROM storage.objects WHERE name = %s", (mat_a.ruta_storage,))
+            assert cur.rowcount == 0
+        conn.rollback()
+
+
+def test_un_fragmento_siempre_pertenece_al_dueno_de_su_material(dsn: str, dos_aspirantes) -> None:
+    _, b, mat_a, _ = dos_aspirantes
+    with (
+        psycopg.connect(dsn, autocommit=True) as conn,
+        pytest.raises(psycopg.errors.ForeignKeyViolation),
+    ):
+        conn.execute(
+            "INSERT INTO public.material_personal_fragmentos "
+            "(material_id, aspirante_id, orden, pagina, texto, tokens_estimados) "
+            "VALUES (%s, %s, 999, 1, 'cruzado', 1)",
+            (mat_a.id, b),
+        )
+
+
+@pytest.mark.parametrize("tabla", ["simulacros", "patrones_fallo", "reajustes_plan"])
+def test_tablas_del_motor_son_de_solo_lectura_para_el_aspirante(
+    dsn: str, dos_aspirantes, tabla: str
+) -> None:
+    """ADR 0002: Simulacros, Patrones y Reajustes los escribe solo el backend determinístico."""
+    a, _, _, _ = dos_aspirantes
+    with psycopg.connect(dsn) as conn:
+        with conn.cursor() as cur:
+            _sesion(cur, rol="authenticated", sub=a, email=EMAIL_A)
+            cur.execute(f"SELECT count(*) FROM public.{tabla}")
+        conn.rollback()
+        for sql in (
+            f"INSERT INTO public.{tabla} (aspirante_id) VALUES (%s)",
+            f"UPDATE public.{tabla} SET aspirante_id = %s",
+            f"DELETE FROM public.{tabla} WHERE aspirante_id = %s",
+        ):
+            with conn.cursor() as cur:
+                _sesion(cur, rol="authenticated", sub=a, email=EMAIL_A)
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    cur.execute(sql, (a,))
+            conn.rollback()

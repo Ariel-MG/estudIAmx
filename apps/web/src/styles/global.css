@@ -834,6 +834,72 @@ svg {
   height: auto;
 }
 
+/* Plan de estudio y Calendario semanal (DESIGN.md §5 y §6) */
+.tabular-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.fases-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-12);
+}
+
+.fase-item {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--divider);
+}
+
+.day-group {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.day-heading {
+  margin: 0;
+  font-size: var(--type-bodySmall-size);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.block-card {
+  background: var(--sheet);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  padding: var(--space-16);
+  display: grid;
+  gap: var(--space-8);
+}
+
+.block-card h3 {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+
+.block-card.protected {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--ochre-soft) 0,
+    var(--ochre-soft) 3px,
+    var(--sheet) 3px,
+    var(--sheet) 10px
+  );
+  border: 1px solid var(--ochre);
+  padding: var(--space-12);
+}
+
+.protected-surface {
+  background: var(--sheet);
+  border-radius: var(--radius-control);
+  padding: var(--space-12);
+  display: grid;
+  gap: var(--space-8);
+}
+
 /* Tablet (681px - 1023px): rail + un panel a la vez + botón Lista/Atrás */
 @media (max-width: 1023px) {
   .shell-app {

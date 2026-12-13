@@ -29,6 +29,7 @@ from estudiamx_api.schemas import (
     HealthResponse,
     InstitucionOut,
     MateriaTaxonomiaOut,
+    PlanConCalendarioResponse,
 )
 
 
@@ -234,6 +235,40 @@ def create_app(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Alguna Carrera o Materia indicada no existe en el catálogo oficial.",
             ) from exc
+
+    @app.get(
+        "/api/v1/plan",
+        response_model=PlanConCalendarioResponse,
+        tags=["plan"],
+    )
+    def get_plan(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> PlanConCalendarioResponse:
+        plan = repo.get_plan_y_calendario(claims.sub)
+        if plan is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Completa tu Entrevista inicial para generar tu Plan de estudio.",
+            )
+        return plan
+
+    @app.post(
+        "/api/v1/plan/regenerar",
+        response_model=PlanConCalendarioResponse,
+        tags=["plan"],
+    )
+    def regenerar_plan(
+        claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
+        repo: Annotated[AspiranteRepository, Depends(get_repository)],
+    ) -> PlanConCalendarioResponse:
+        plan = repo.regenerar_plan_y_calendario(claims.sub)
+        if plan is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Completa tu Entrevista inicial antes de regenerar tu Plan de estudio.",
+            )
+        return plan
 
     return app
 

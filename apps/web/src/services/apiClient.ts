@@ -7,6 +7,7 @@ import {
   MateriaTaxonomiaCatalogo,
 } from '../types/catalogo';
 import { EntrevistaResponse, EntrevistaUpdatePayload } from '../types/entrevista';
+import { PlanCalendarioResponse } from '../types/plan';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 
@@ -37,7 +38,7 @@ export function createApiClient(
   const normalizedBase = baseUrl.replace(/\/+$/, '');
 
   async function authorizedRequest<T>(
-    method: 'GET' | 'PATCH' | 'PUT',
+    method: 'GET' | 'PATCH' | 'PUT' | 'POST',
     path: string,
     accessToken: string,
     body?: unknown,
@@ -122,6 +123,18 @@ export function createApiClient(
       payload: EntrevistaUpdatePayload,
     ): Promise<EntrevistaResponse> {
       return authorizedRequest<EntrevistaResponse>('PUT', '/api/v1/entrevista', accessToken, payload);
+    },
+
+    getPlan(accessToken: string): Promise<PlanCalendarioResponse> {
+      return authorizedRequest<PlanCalendarioResponse>('GET', '/api/v1/plan', accessToken);
+    },
+
+    regenerarPlan(accessToken: string): Promise<PlanCalendarioResponse> {
+      return authorizedRequest<PlanCalendarioResponse>(
+        'POST',
+        '/api/v1/plan/regenerar',
+        accessToken,
+      );
     },
   };
 }

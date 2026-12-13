@@ -26,6 +26,16 @@ export const DESTINATIONS: DestinationConfig[] = [
     description: 'Calendario semanal y bloques de estudio organizados por prioridad y fase.',
     items: [
       {
+        id: 'plan-resumen',
+        title: 'Plan y calendario',
+        subtitle: 'Fases · Calendario semanal',
+        statusLabel: 'Activo',
+        statusKind: 'planned',
+        summary:
+          'Tu ruta de preparación en Fases y los Bloques de estudio de esta semana.',
+        details: [],
+      },
+      {
         id: 'plan-catalogo',
         title: 'Catálogo académico',
         subtitle: 'UNAM · IPN · UAM · INBAL',
@@ -34,20 +44,6 @@ export const DESTINATIONS: DestinationConfig[] = [
         summary:
           'Explora las Instituciones, Áreas / Divisiones, Carreras, Exámenes de admisión y la taxonomía compartida de Materias y Temas.',
         details: [],
-      },
-      {
-        id: 'plan-resumen',
-        title: 'Resumen del piloto',
-        subtitle: 'Fases · 4 instituciones',
-        statusLabel: 'Planeado',
-        statusKind: 'planned',
-        summary:
-          'Tu ruta de preparación unifica UNAM, IPN, UAM e INBAL en cuatro fases: Cimientos, Refuerzo dirigido, Simulacros por Institución y Afinación final.',
-        details: [
-          'Las ranuras cortas (~25 min) priorizan Práctica de un Tema o repaso del Cuaderno de errores.',
-          'Los Componentes prácticos (como dibujo en papel) permanecen protegidos frente a replanificaciones.',
-          'Un Bloque de estudio no realizado pasa a Omitido sin acumular deuda.',
-        ],
       },
       {
         id: 'plan-entrevista',

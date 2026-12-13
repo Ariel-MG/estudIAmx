@@ -8,6 +8,7 @@ import { CatalogoExplorer } from './CatalogoExplorer';
 import { EntrevistaInicial } from './EntrevistaInicial';
 import { FichaConceptoCard } from './FichaConceptoCard';
 import { Icon, IconName } from './Icon';
+import { PlanEstudioView } from './PlanEstudioView';
 import { ReactivoPreview } from './ReactivoPreview';
 
 const SAMPLE_FICHA: FichaConceptoItem = {
@@ -87,7 +88,7 @@ export function CuentaShell({
 }: CuentaShellProps) {
   const [activeDestId, setActiveDestId] = useState<DestinationId>('plan');
   const [selectedItemByDest, setSelectedItemByDest] = useState<Record<DestinationId, string>>({
-    plan: 'plan-catalogo',
+    plan: 'plan-resumen',
     practica: 'practica-diagnostico',
     errores: 'errores-cola',
     material: 'material-privado',
@@ -252,14 +253,20 @@ export function CuentaShell({
             <p className="muted">{selectedItem.subtitle}</p>
           </div>
 
-          {selectedItem.id === 'plan-catalogo' ? (
+          {selectedItem.id === 'plan-resumen' ? (
+            <PlanEstudioView
+              accessToken={accessToken}
+              apiClient={apiClient}
+              onOpenEntrevista={() => handleSelectItem('plan-entrevista')}
+            />
+          ) : selectedItem.id === 'plan-catalogo' ? (
             <CatalogoExplorer accessToken={accessToken} apiClient={apiClient} />
           ) : selectedItem.id === 'plan-entrevista' ? (
             <EntrevistaInicial
               mode="edit"
               accessToken={accessToken}
               apiClient={apiClient}
-              onSaved={() => {}}
+              onSaved={() => handleSelectItem('plan-resumen')}
             />
           ) : selectedItem.id === 'practica-libre' ? (
             <div className="detail-grid">

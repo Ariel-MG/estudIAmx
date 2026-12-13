@@ -203,3 +203,70 @@ class EntrevistaResponse(BaseModel):
     objetivos: list[ObjetivoAdmisionOut] = Field(default_factory=list)
     disponibilidad: list[DisponibilidadOut] = Field(default_factory=list)
     autopercepcion: list[AutopercepcionOut] = Field(default_factory=list)
+
+
+EstadoPlan = Literal["preliminar", "calibrado", "archivado"]
+HorizonteTipo = Literal["largo", "estandar", "corto"]
+TipoBloqueEstudio = Literal[
+    "componente_practico",
+    "practica_tema",
+    "repaso_errores",
+    "tema_nuevo",
+    "simulacro",
+]
+EstadoBloqueEstudio = Literal["planeado", "completado", "omitido"]
+
+
+class FasePlanOut(BaseModel):
+    nombre: str
+    fecha_inicio: date
+    fecha_fin: date
+    porcentaje: int
+    semanas: int
+    descripcion: str
+    simulacro_pulso_cada_semanas: int | None = None
+
+
+class RepartoObjetivosOut(BaseModel):
+    porcentaje_principal: int
+    porcentaje_secundario: int
+    materias_compartidas: list[str]
+
+
+class PlanEstudioOut(BaseModel):
+    id: UUID
+    estado: EstadoPlan
+    fecha_inicio: date
+    fecha_primer_examen: date
+    horizonte_tipo: HorizonteTipo
+    fases: list[FasePlanOut]
+    reparto_objetivos: RepartoObjetivosOut
+
+
+class BloqueEstudioOut(BaseModel):
+    id: UUID
+    fecha: date
+    dia_semana: int
+    orden: int
+    tipo: TipoBloqueEstudio
+    protegido: bool
+    duracion_minutos: int
+    estado: EstadoBloqueEstudio
+    objetivo_id: UUID | None = None
+    materia_id: UUID | None = None
+    tema_id: UUID | None = None
+    componente_practico_id: UUID | None = None
+    titulo: str
+    subtitulo: str | None = None
+
+
+class CalendarioSemanalOut(BaseModel):
+    id: UUID
+    semana_inicio: date
+    resumen_ajuste: str | None = None
+    bloques: list[BloqueEstudioOut]
+
+
+class PlanConCalendarioResponse(BaseModel):
+    plan: PlanEstudioOut
+    calendario: CalendarioSemanalOut

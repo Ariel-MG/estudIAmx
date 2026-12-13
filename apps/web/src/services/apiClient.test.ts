@@ -147,4 +147,46 @@ describe('createApiClient', () => {
       body: expect.stringContaining('"promedio_bachillerato":8.7'),
     });
   });
+
+  it('fetches and regenerates /api/v1/plan with Bearer token', async () => {
+    const mockPlan = {
+      plan: {
+        id: 'plan-1',
+        estado: 'preliminar',
+        fecha_inicio: '2026-12-14',
+        fecha_primer_examen: '2027-06-15',
+        horizonte_tipo: 'largo',
+        fases: [],
+        reparto_objetivos: {
+          porcentaje_principal: 75,
+          porcentaje_secundario: 25,
+          materias_compartidas: [],
+        },
+      },
+      calendario: {
+        id: 'cal-1',
+        semana_inicio: '2026-12-14',
+        resumen_ajuste: null,
+        bloques: [],
+      },
+    };
+    const fetchMock = vi.fn().mockImplementation(async () => {
+      return new Response(JSON.stringify(mockPlan), { status: 200 });
+    });
+
+    const client = createApiClient('http://localhost:8000', fetchMock);
+    const loaded = await client.getPlan('tok-plan');
+    expect(loaded.plan.id).toBe('plan-1');
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8000/api/v1/plan', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer tok-plan' },
+    });
+
+    const regen = await client.regenerarPlan('tok-plan');
+    expect(regen.calendario.id).toBe('cal-1');
+    expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:8000/api/v1/plan/regenerar', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer tok-plan' },
+    });
+  });
 });

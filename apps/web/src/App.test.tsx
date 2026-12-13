@@ -269,6 +269,118 @@ function createMockApiClient(overrides: Partial<ApiClient> = {}): ApiClient {
       disponibilidad: payload.disponibilidad,
       autopercepcion: payload.autopercepcion,
     })),
+    getPlan: vi.fn(async () => ({
+      plan: {
+        id: 'plan-1',
+        estado: 'preliminar' as const,
+        fecha_inicio: '2026-12-14',
+        fecha_primer_examen: '2027-06-15',
+        horizonte_tipo: 'largo' as const,
+        fases: [
+          {
+            nombre: 'Cimientos',
+            fecha_inicio: '2026-12-14',
+            fecha_fin: '2027-02-21',
+            porcentaje: 40,
+            semanas: 10,
+            descripcion: 'Base de temas troncales.',
+            simulacro_pulso_cada_semanas: null,
+          },
+          {
+            nombre: 'Refuerzo dirigido',
+            fecha_inicio: '2027-02-22',
+            fecha_fin: '2027-04-04',
+            porcentaje: 30,
+            semanas: 6,
+            descripcion: 'Refuerzo y simulacros de pulso.',
+            simulacro_pulso_cada_semanas: 6,
+          },
+          {
+            nombre: 'Simulacros por Institución',
+            fecha_inicio: '2027-04-05',
+            fecha_fin: '2027-05-23',
+            porcentaje: 20,
+            semanas: 7,
+            descripcion: 'Exámenes completos por institución.',
+            simulacro_pulso_cada_semanas: null,
+          },
+          {
+            nombre: 'Afinación final',
+            fecha_inicio: '2027-05-24',
+            fecha_fin: '2027-06-15',
+            porcentaje: 10,
+            semanas: 3,
+            descripcion: 'Repaso selectivo.',
+            simulacro_pulso_cada_semanas: null,
+          },
+        ],
+        reparto_objetivos: {
+          porcentaje_principal: 75,
+          porcentaje_secundario: 25,
+          materias_compartidas: ['Matemáticas'],
+        },
+      },
+      calendario: {
+        id: 'cal-1',
+        semana_inicio: '2026-12-14',
+        resumen_ajuste: null,
+        bloques: [
+          {
+            id: 'b-practico',
+            fecha: '2026-12-14',
+            dia_semana: 0,
+            orden: 0,
+            tipo: 'componente_practico' as const,
+            protegido: true,
+            duracion_minutos: 40,
+            estado: 'planeado' as const,
+            objetivo_id: null,
+            materia_id: null,
+            tema_id: null,
+            componente_practico_id: 'cp-1',
+            titulo: 'Taller práctico de dibujo',
+            subtitulo: 'Dibujo protegido en papel',
+          },
+          {
+            id: 'b-teoria',
+            fecha: '2026-12-14',
+            dia_semana: 0,
+            orden: 1,
+            tipo: 'practica_tema' as const,
+            protegido: false,
+            duracion_minutos: 25,
+            estado: 'planeado' as const,
+            objetivo_id: null,
+            materia_id: 'mat-mat',
+            tema_id: 'tema-arit',
+            componente_practico_id: null,
+            titulo: 'Práctica: Aritmética básica',
+            subtitulo: 'Matemáticas · Hueco corto',
+          },
+        ],
+      },
+    })),
+    regenerarPlan: vi.fn(async () => ({
+      plan: {
+        id: 'plan-1',
+        estado: 'preliminar' as const,
+        fecha_inicio: '2026-12-14',
+        fecha_primer_examen: '2027-06-15',
+        horizonte_tipo: 'largo' as const,
+        fases: [],
+        reparto_objetivos: {
+          porcentaje_principal: 75,
+          porcentaje_secundario: 25,
+          materias_compartidas: [],
+        },
+      },
+      calendario: {
+        id: 'cal-2',
+        semana_inicio: '2026-12-14',
+        resumen_ajuste: 'Plan recalculado',
+        bloques: [],
+      },
+    })),
     ...overrides,
   };
 }
@@ -402,9 +514,30 @@ describe('estudIAmx Web Shell & Auth', () => {
     const backButton = screen.getByRole('button', { name: 'Lista' });
     await user.click(backButton);
 
-    const selectedRow = screen.getByRole('button', { name: /Catálogo académico/i });
+    const selectedRow = screen.getByRole('button', { name: /Plan y calendario/i });
     expect(selectedRow).toHaveAttribute('aria-current', 'true');
     expect(selectedRow).toHaveFocus();
+  });
+
+  it('muestra Plan de estudio en 4 Fases y Calendario semanal diferenciando Componentes prácticos protegidos', async () => {
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const apiClient = createMockApiClient();
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    expect(await screen.findByRole('heading', { name: 'Ruta en 4 Fases' })).toBeInTheDocument();
+    expect(screen.getByText(/Horizonte largo/i)).toBeInTheDocument();
+    expect(screen.getByText(/75% Principal · 25% Secundario/i)).toBeInTheDocument();
+    expect(screen.getByText('Simulacro de pulso cada 6 semanas')).toBeInTheDocument();
+
+    expect(screen.getByText('Taller práctico de dibujo')).toBeInTheDocument();
+    expect(screen.getByText('Protegido')).toBeInTheDocument();
+    expect(screen.getByText('40 min')).toBeInTheDocument();
+    expect(screen.getByText('Práctica: Aritmética básica')).toBeInTheDocument();
+    expect(screen.getByText('25 min')).toBeInTheDocument();
   });
 
   it('explora Institución -> Área -> Carrera y muestra ponderación UAM 70/30, prácticos INBAL y taxonomía compartida', async () => {
@@ -416,6 +549,8 @@ describe('estudIAmx Web Shell & Auth', () => {
     const apiClient = createMockApiClient();
 
     render(<App authClient={authClient} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: /Catálogo académico/i }));
 
     expect(await screen.findByRole('heading', { name: 'Examen UNAM Área 4' })).toBeInTheDocument();
     expect(screen.getByText('180 min')).toBeInTheDocument();

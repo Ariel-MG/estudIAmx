@@ -6,6 +6,7 @@ import {
   MateriaTaxonomiaCatalogo,
 } from './catalogo';
 import { EntrevistaResponse, EntrevistaUpdatePayload } from './entrevista';
+import { PlanCalendarioResponse } from './plan';
 
 export type TemaPreferido = 'claro' | 'oscuro';
 
@@ -52,4 +53,6 @@ export interface ApiClient {
   getMateriasTaxonomia(accessToken: string): Promise<MateriaTaxonomiaCatalogo[]>;
   getEntrevista(accessToken: string): Promise<EntrevistaResponse>;
   saveEntrevista(accessToken: string, payload: EntrevistaUpdatePayload): Promise<EntrevistaResponse>;
+  getPlan(accessToken: string): Promise<PlanCalendarioResponse>;
+  regenerarPlan(accessToken: string): Promise<PlanCalendarioResponse>;
 }

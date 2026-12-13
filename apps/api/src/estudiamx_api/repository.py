@@ -1,16 +1,28 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Protocol
 from uuid import UUID
 
 import psycopg
+from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from estudiamx_api.planner import (
+    ComponentePracticoPlanInput,
+    DisponibilidadSlot,
+    MateriaPlanInput,
+    ObjetivoPlanInput,
+    TemaPlanInput,
+    generar_plan_y_calendario,
+)
 from estudiamx_api.schemas import (
     AreaDivisionOut,
     AspiranteProfile,
     AspiranteUpdate,
     AutopercepcionOut,
+    BloqueEstudioOut,
+    CalendarioSemanalOut,
     CarreraOut,
     ComponentePracticoOut,
     DatabaseHealthStatus,
@@ -18,9 +30,13 @@ from estudiamx_api.schemas import (
     EntrevistaResponse,
     EntrevistaUpsertRequest,
     ExamenDetalleOut,
+    FasePlanOut,
     InstitucionOut,
     MateriaTaxonomiaOut,
     ObjetivoAdmisionOut,
+    PlanConCalendarioResponse,
+    PlanEstudioOut,
+    RepartoObjetivosOut,
     SeccionMateriaOut,
     SeccionTeoricaOut,
     TemaTaxonomiaOut,
@@ -66,6 +82,12 @@ class AspiranteRepository(Protocol):
         payload: EntrevistaUpsertRequest,
         default_nombre: str | None = None,
     ) -> EntrevistaResponse: ...
+
+    def get_plan_y_calendario(self, aspirante_id: UUID) -> PlanConCalendarioResponse | None: ...
+
+    def regenerar_plan_y_calendario(
+        self, aspirante_id: UUID, *, hoy: date | None = None
+    ) -> PlanConCalendarioResponse | None: ...
 
     def close(self) -> None: ...
 
@@ -163,6 +185,14 @@ class InMemoryAspiranteRepository:
             promedio_bachillerato=payload.promedio_bachillerato,
             contexto_abierto=payload.contexto_abierto,
         )
+
+    def get_plan_y_calendario(self, _aspirante_id: UUID) -> PlanConCalendarioResponse | None:
+        return None
+
+    def regenerar_plan_y_calendario(
+        self, _aspirante_id: UUID, *, hoy: date | None = None
+    ) -> PlanConCalendarioResponse | None:
+        return None
 
     def close(self) -> None:
         return None
@@ -783,6 +813,361 @@ class PostgresAspiranteRepository:
                     )
 
                 result = self._load_entrevista(cur, aspirante_id)
+                cur.execute("SELECT to_regclass('public.planes_estudio')")
+                has_plan_table = cur.fetchone()
+                if has_plan_table and has_plan_table[0] is not None:
+                    self._generate_and_save_plan_in_tx(cur, aspirante_id, hoy=date.today())
+            conn.commit()
+        return result
+
+    def _generate_and_save_plan_in_tx(
+        self, cur: psycopg.Cursor, aspirante_id: UUID, *, hoy: date
+    ) -> PlanConCalendarioResponse | None:
+        cur.execute(
+            """
+            SELECT completada, cuota_practica_semanal_min
+            FROM public.entrevista_inicial
+            WHERE aspirante_id = %s
+            """,
+            (aspirante_id,),
+        )
+        ent_row = cur.fetchone()
+        if not ent_row or not ent_row[0]:
+            return None
+        cuota_practica = int(ent_row[1])
+
+        cur.execute(
+            """
+            SELECT
+                o.id,
+                o.carrera_id,
+                c.nombre AS carrera_nombre,
+                i.nombre_corto AS institucion_nombre,
+                o.prioridad,
+                COALESCE(o.fecha_examen_estimada, o.ventana_inicio) AS fecha_examen,
+                c.examen_id
+            FROM public.objetivos_admision o
+            INNER JOIN public.carreras c ON c.id = o.carrera_id
+            INNER JOIN public.areas_divisiones a ON a.id = c.area_id
+            INNER JOIN public.instituciones i ON i.id = a.institucion_id
+            WHERE o.aspirante_id = %s
+              AND o.estado = 'activo'
+            ORDER BY CASE o.prioridad WHEN 'principal' THEN 0 ELSE 1 END, o.created_at ASC
+            """,
+            (aspirante_id,),
+        )
+        obj_rows = cur.fetchall()
+        if not obj_rows:
+            return None
+
+        examen_ids = list({row[6] for row in obj_rows})
+
+        cur.execute(
+            """
+            SELECT DISTINCT st.examen_id, m.id, m.nombre
+            FROM public.secciones_teoricas st
+            INNER JOIN public.seccion_materias sm ON sm.seccion_id = st.id
+            INNER JOIN public.materias m ON m.id = sm.materia_id
+            WHERE st.examen_id = ANY(%s::uuid[])
+            ORDER BY m.nombre ASC
+            """,
+            (examen_ids,),
+        )
+        materias_by_exam: dict[UUID, list[tuple[UUID, str]]] = {}
+        all_materia_ids: set[UUID] = set()
+        for ex_id, mat_id, mat_nombre in cur.fetchall():
+            materias_by_exam.setdefault(ex_id, []).append((mat_id, mat_nombre))
+            all_materia_ids.add(mat_id)
+
+        temas_by_materia: dict[UUID, list[TemaPlanInput]] = {}
+        if all_materia_ids:
+            cur.execute(
+                """
+                SELECT id, materia_id, nombre, orden
+                FROM public.temas
+                WHERE materia_id = ANY(%s::uuid[])
+                ORDER BY orden ASC, nombre ASC
+                """,
+                (list(all_materia_ids),),
+            )
+            for t_id, mat_id, t_nombre, t_orden in cur.fetchall():
+                temas_by_materia.setdefault(mat_id, []).append(
+                    TemaPlanInput(tema_id=t_id, nombre=t_nombre, orden=int(t_orden))
+                )
+
+        cur.execute(
+            """
+            SELECT examen_id, id, nombre, descripcion
+            FROM public.componentes_practicos
+            WHERE examen_id = ANY(%s::uuid[])
+            ORDER BY orden ASC, nombre ASC
+            """,
+            (examen_ids,),
+        )
+        practicos_by_exam: dict[UUID, list[ComponentePracticoPlanInput]] = {}
+        for ex_id, cp_id, cp_nombre, cp_desc in cur.fetchall():
+            practicos_by_exam.setdefault(ex_id, []).append(
+                ComponentePracticoPlanInput(
+                    componente_practico_id=cp_id,
+                    nombre=cp_nombre,
+                    descripcion=cp_desc,
+                )
+            )
+
+        objetivos_input = [
+            ObjetivoPlanInput(
+                objetivo_id=row[0],
+                carrera_id=row[1],
+                carrera_nombre=row[2],
+                institucion_nombre=row[3],
+                prioridad=row[4],
+                fecha_examen=row[5],
+                materias=[
+                    MateriaPlanInput(
+                        materia_id=m_id,
+                        nombre=m_nombre,
+                        temas=temas_by_materia.get(m_id, []),
+                    )
+                    for m_id, m_nombre in materias_by_exam.get(row[6], [])
+                ],
+                componentes_practicos=practicos_by_exam.get(row[6], []),
+            )
+            for row in obj_rows
+        ]
+
+        cur.execute(
+            """
+            SELECT dia_semana, tipo_ranura, duracion_minutos, cantidad_ranuras
+            FROM public.disponibilidad_semanal
+            WHERE aspirante_id = %s
+            ORDER BY dia_semana ASC, tipo_ranura ASC
+            """,
+            (aspirante_id,),
+        )
+        disponibilidad_input = [
+            DisponibilidadSlot(
+                dia_semana=int(r[0]),
+                tipo_ranura=r[1],
+                duracion_minutos=int(r[2]),
+                cantidad_ranuras=int(r[3]),
+            )
+            for r in cur.fetchall()
+        ]
+
+        cur.execute(
+            """
+            SELECT materia_id, nivel
+            FROM public.autopercepcion_materias
+            WHERE aspirante_id = %s
+            """,
+            (aspirante_id,),
+        )
+        autopercepcion_map = {r[0]: r[1] for r in cur.fetchall()}
+
+        plan_gen = generar_plan_y_calendario(
+            hoy=hoy,
+            objetivos=objetivos_input,
+            disponibilidad=disponibilidad_input,
+            cuota_practica_semanal_min=cuota_practica,
+            autopercepcion=autopercepcion_map,
+        )
+
+        # Archivar planes previos no archivados del aspirante
+        cur.execute(
+            """
+            UPDATE public.planes_estudio
+            SET estado = 'archivado', updated_at = now()
+            WHERE aspirante_id = %s AND estado <> 'archivado'
+            """,
+            (aspirante_id,),
+        )
+
+        cur.execute(
+            """
+            INSERT INTO public.planes_estudio (
+                aspirante_id,
+                estado,
+                fecha_inicio,
+                fecha_primer_examen,
+                horizonte_tipo,
+                fases,
+                reparto_objetivos
+            )
+            VALUES (%s, 'preliminar', %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                aspirante_id,
+                plan_gen.fecha_inicio,
+                plan_gen.fecha_primer_examen,
+                plan_gen.horizonte_tipo,
+                Jsonb([f.to_dict() for f in plan_gen.fases]),
+                Jsonb(plan_gen.reparto_objetivos.to_dict()),
+            ),
+        )
+        plan_id = cur.fetchone()[0]
+
+        cur.execute(
+            """
+            INSERT INTO public.calendarios_semanales (
+                plan_id, aspirante_id, semana_inicio, resumen_ajuste
+            )
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (aspirante_id, semana_inicio) DO UPDATE SET
+                plan_id = EXCLUDED.plan_id,
+                resumen_ajuste = EXCLUDED.resumen_ajuste,
+                updated_at = now()
+            RETURNING id
+            """,
+            (plan_id, aspirante_id, plan_gen.semana_inicio, plan_gen.resumen_ajuste),
+        )
+        calendario_id = cur.fetchone()[0]
+
+        # Reemplazar únicamente bloques aún planeados de esa semana (preservar completados)
+        cur.execute(
+            """
+            DELETE FROM public.bloques_estudio
+            WHERE calendario_id = %s AND estado = 'planeado'
+            """,
+            (calendario_id,),
+        )
+        for bloque in plan_gen.bloques:
+            cur.execute(
+                """
+                INSERT INTO public.bloques_estudio (
+                    calendario_id,
+                    aspirante_id,
+                    fecha,
+                    dia_semana,
+                    orden,
+                    tipo,
+                    protegido,
+                    duracion_minutos,
+                    estado,
+                    objetivo_id,
+                    materia_id,
+                    tema_id,
+                    componente_practico_id,
+                    titulo,
+                    subtitulo
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'planeado', %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    calendario_id,
+                    aspirante_id,
+                    bloque.fecha,
+                    bloque.dia_semana,
+                    bloque.orden,
+                    bloque.tipo,
+                    bloque.protegido,
+                    bloque.duracion_minutos,
+                    bloque.objetivo_id,
+                    bloque.materia_id,
+                    bloque.tema_id,
+                    bloque.componente_practico_id,
+                    bloque.titulo,
+                    bloque.subtitulo,
+                ),
+            )
+
+        return self._load_plan_y_calendario(cur, aspirante_id)
+
+    def _load_plan_y_calendario(
+        self, cur: psycopg.Cursor, aspirante_id: UUID
+    ) -> PlanConCalendarioResponse | None:
+        cur.execute(
+            """
+            SELECT id, estado, fecha_inicio, fecha_primer_examen, horizonte_tipo, fases, reparto_objetivos
+            FROM public.planes_estudio
+            WHERE aspirante_id = %s AND estado <> 'archivado'
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            (aspirante_id,),
+        )
+        plan_row = cur.fetchone()
+        if plan_row is None:
+            return None
+
+        plan_id = plan_row[0]
+        cur.execute(
+            """
+            SELECT id, semana_inicio, resumen_ajuste
+            FROM public.calendarios_semanales
+            WHERE aspirante_id = %s AND plan_id = %s
+            ORDER BY semana_inicio DESC
+            LIMIT 1
+            """,
+            (aspirante_id, plan_id),
+        )
+        cal_row = cur.fetchone()
+        if cal_row is None:
+            return None
+
+        cal_id = cal_row[0]
+        cur.execute(
+            """
+            SELECT
+                id, fecha, dia_semana, orden, tipo, protegido, duracion_minutos,
+                estado, objetivo_id, materia_id, tema_id, componente_practico_id,
+                titulo, subtitulo
+            FROM public.bloques_estudio
+            WHERE calendario_id = %s
+            ORDER BY fecha ASC, orden ASC
+            """,
+            (cal_id,),
+        )
+        bloques = [
+            BloqueEstudioOut(
+                id=r[0],
+                fecha=r[1],
+                dia_semana=int(r[2]),
+                orden=int(r[3]),
+                tipo=r[4],
+                protegido=bool(r[5]),
+                duracion_minutos=int(r[6]),
+                estado=r[7],
+                objetivo_id=r[8],
+                materia_id=r[9],
+                tema_id=r[10],
+                componente_practico_id=r[11],
+                titulo=r[12],
+                subtitulo=r[13],
+            )
+            for r in cur.fetchall()
+        ]
+
+        return PlanConCalendarioResponse(
+            plan=PlanEstudioOut(
+                id=plan_id,
+                estado=plan_row[1],
+                fecha_inicio=plan_row[2],
+                fecha_primer_examen=plan_row[3],
+                horizonte_tipo=plan_row[4],
+                fases=[FasePlanOut.model_validate(f) for f in (plan_row[5] or [])],
+                reparto_objetivos=RepartoObjetivosOut.model_validate(plan_row[6] or {}),
+            ),
+            calendario=CalendarioSemanalOut(
+                id=cal_id,
+                semana_inicio=cal_row[1],
+                resumen_ajuste=cal_row[2],
+                bloques=bloques,
+            ),
+        )
+
+    def get_plan_y_calendario(self, aspirante_id: UUID) -> PlanConCalendarioResponse | None:
+        with self._pool.connection() as conn, conn.cursor() as cur:
+            return self._load_plan_y_calendario(cur, aspirante_id)
+
+    def regenerar_plan_y_calendario(
+        self, aspirante_id: UUID, *, hoy: date | None = None
+    ) -> PlanConCalendarioResponse | None:
+        with self._pool.connection() as conn:
+            with conn.cursor() as cur:
+                result = self._generate_and_save_plan_in_tx(
+                    cur, aspirante_id, hoy=hoy or date.today()
+                )
             conn.commit()
         return result
 

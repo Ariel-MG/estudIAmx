@@ -186,6 +186,14 @@ export function EntrevistaInicial({
   const promedioId = useId();
   const contextoId = useId();
 
+  const resetCascadeSelections = useCallback(() => {
+    setSelectedInstId('');
+    setAreas([]);
+    setSelectedAreaId('');
+    setCarreras([]);
+    setSelectedCarreraId('');
+  }, []);
+
   const loadInitial = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -196,11 +204,7 @@ export function EntrevistaInicial({
         apiClient.getMateriasTaxonomia(accessToken),
       ]);
       setInstituciones(instList);
-      setSelectedInstId('');
-      setAreas([]);
-      setSelectedAreaId('');
-      setCarreras([]);
-      setSelectedCarreraId('');
+      resetCascadeSelections();
       setMaterias(matList);
 
       initialPracticosRef.current = entrevista.tiene_componentes_practicos;
@@ -234,7 +238,7 @@ export function EntrevistaInicial({
     } finally {
       setLoading(false);
     }
-  }, [accessToken, apiClient]);
+  }, [accessToken, apiClient, resetCascadeSelections]);
 
   useEffect(() => {
     void loadInitial();
@@ -386,11 +390,7 @@ export function EntrevistaInicial({
           },
         ];
       });
-      setSelectedInstId('');
-      setAreas([]);
-      setSelectedAreaId('');
-      setCarreras([]);
-      setSelectedCarreraId('');
+      resetCascadeSelections();
       return true;
     } finally {
       setAddingObjetivo(false);
@@ -829,13 +829,12 @@ export function EntrevistaInicial({
               {tienePracticos && (() => {
                 const esMultiplo40 = cuotaPracticaMin % BLOQUE_PRACTICO_MIN === 0;
                 const bloquesExactos = cuotaPracticaMin / BLOQUE_PRACTICO_MIN;
-                const bloquesCercanos = Math.round(cuotaPracticaMin / BLOQUE_PRACTICO_MIN);
                 const practicoDisplay = esMultiplo40
                   ? `${bloquesExactos} ${bloquesExactos === 1 ? 'bloque' : 'bloques'} · ${cuotaPracticaMin} min/sem`
                   : `${cuotaPracticaMin} min/sem (valor previo)`;
                 const practicoNote = esMultiplo40
                   ? 'Tiempo protegido en bloques de 40 min/semana.'
-                  : `Se conserva exacto si no lo ajustas; al editar usa bloques de 40 min/semana (más cercano: ${bloquesCercanos} ${bloquesCercanos === 1 ? 'bloque' : 'bloques'} · ${bloquesCercanos * BLOQUE_PRACTICO_MIN} min/sem).`;
+                  : 'Se conserva exacto si no lo ajustas; al ajustar con − o + se alinea a bloques de 40 min/semana.';
                 return (
                   <div className="practical-quota-card">
                     <TouchStepper

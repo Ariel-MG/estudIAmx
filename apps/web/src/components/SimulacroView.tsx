@@ -394,7 +394,7 @@ export function SimulacroView({ accessToken, apiClient, onFocusChange }: Simulac
             open={focus.activeGuard === 'pause-exit'}
             title="¿Pausar y salir de Foco?"
             description="Se guardarán tus respuestas y banderas para retomar exactamente en este reactivo."
-            warning="El reloj oficial del examen (expira_at) sigue corriendo mientras estés fuera de Modo Foco."
+            warning="El reloj oficial del Simulacro (expira_at) sigue corriendo mientras estés fuera de Modo Foco."
             cancelLabel="Seguir en el Simulacro"
             confirmLabel="Pausar y salir"
             pending={busy}
@@ -627,7 +627,7 @@ export function SimulacroView({ accessToken, apiClient, onFocusChange }: Simulac
           <FocusConfirmDialog
             open={focus.activeGuard === 'finish-paused'}
             title="¿Finalizar Simulacro?"
-            description={`Has respondido ${Object.keys(pausedSnapshot.respuestas).length} de ${pausedSnapshot.session.total_reactivos} reactivos. Al finalizar, se enviarán tus respuestas guardadas y se calificará el examen.`}
+            description={`Has respondido ${Object.keys(pausedSnapshot.respuestas).length} de ${pausedSnapshot.session.total_reactivos} reactivos. Al finalizar, se enviarán tus respuestas guardadas y se calificará el Simulacro.`}
             cancelLabel="Conservar en pausa"
             confirmLabel="Finalizar Simulacro"
             confirmVariant="primary"

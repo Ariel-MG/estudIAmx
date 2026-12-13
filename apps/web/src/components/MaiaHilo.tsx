@@ -113,19 +113,7 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta, discreto = f
     requestAnimationFrame(() => disparadorRef.current?.focus());
   }, []);
 
-  const hasFocusScope = useFocusSecondaryLayer(abierto, cerrar);
-
-  useEffect(() => {
-    if (hasFocusScope || !abierto) return;
-    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if (event.isComposing || event.keyCode === 229) return;
-      event.preventDefault();
-      cerrar();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [abierto, cerrar, hasFocusScope]);
+  useFocusSecondaryLayer(abierto, cerrar);
 
   if (!stream || (contexto.tipo === 'reactivo' && contexto.en_simulacro)) {
     return null;

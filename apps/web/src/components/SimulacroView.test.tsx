@@ -161,4 +161,27 @@ describe('SimulacroView · contrato de Modo Foco', () => {
       vi.useRealTimers();
     }
   });
+
+  it('usa terminología canónica de Simulacro en las guardas de pausa y finalización', async () => {
+    const user = userEvent.setup();
+    const apiClient = createSimulacroApiStub();
+
+    render(<SimulacroView accessToken="tok" apiClient={apiClient} onFocusChange={vi.fn()} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Iniciar Simulacro completo' }));
+    await user.click(await screen.findByRole('button', { name: 'Pausar y salir de Foco' }));
+
+    expect(
+      screen.getByText(
+        'El reloj oficial del Simulacro (expira_at) sigue corriendo mientras estés fuera de Modo Foco.',
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Pausar y salir' }));
+    await user.click(await screen.findByRole('button', { name: 'Finalizar Simulacro' }));
+
+    expect(
+      screen.getByText(/Al finalizar, se enviarán tus respuestas guardadas y se calificará el Simulacro\./),
+    ).toBeInTheDocument();
+  });
 });

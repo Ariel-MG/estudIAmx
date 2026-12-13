@@ -13,6 +13,7 @@ import { PracticaFocusView } from './PracticaFocusView';
 import { MaiaHilo } from './MaiaHilo';
 import { MaterialPersonalView } from './MaterialPersonalView';
 import { SimulacroView } from './SimulacroView';
+import { contextoAyudaPantalla } from '../services/maiaContextos';
 
 interface CuentaShellProps {
   profile: AspirantePerfil;
@@ -235,17 +236,14 @@ export function CuentaShell({
                 discreto
                 accessToken={accessToken}
                 stream={apiClient.streamMaiaHilo}
-                contexto={{
-                  tipo: 'ayuda_pantalla',
+                contexto={contextoAyudaPantalla({
+                  destino: activeDest.label,
+                  id: selectedItem.id,
                   titulo: selectedItem.title,
-                  referencia_id: selectedItem.id,
-                  detalle: [
-                    `Destino: ${activeDest.label}`,
-                    `Pantalla: ${selectedItem.title}. ${selectedItem.subtitle}`,
-                    selectedItem.summary,
-                    ...selectedItem.details,
-                  ].join('\n'),
-                }}
+                  subtitulo: selectedItem.subtitle,
+                  resumen: selectedItem.summary,
+                  detalles: selectedItem.details,
+                })}
               />
             )}
           </div>

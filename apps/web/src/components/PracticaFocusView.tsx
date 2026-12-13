@@ -19,6 +19,7 @@ import { FichaConceptoCard } from './FichaConceptoCard';
 import { MaiaHilo } from './MaiaHilo';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
 import { ReactivoOpciones } from './ReactivoOpciones';
+import { contextoReactivoRevisado } from '../services/maiaContextos';
 
 interface PracticaFocusViewProps {
   accessToken: string;
@@ -564,19 +565,12 @@ export function PracticaFocusView({
               key={reactivo.id}
               accessToken={accessToken}
               stream={apiClient.streamMaiaHilo}
-              contexto={{
-                tipo: 'reactivo',
-                titulo: ficha?.tema_nombre ?? reactivo.estilo_etiqueta ?? 'Reactivo',
-                referencia_id: reactivo.id,
-                detalle: [
-                  `Enunciado: ${reactivo.enunciado_md}`,
-                  ...reactivo.opciones.map((o) => `${o.clave}) ${o.texto_md}`),
-                  `Elegiste: ${selectedClave}. Correcta: ${feedback.respuesta_correcta}.`,
-                  `Explicación del inciso elegido: ${feedback.explicacion_elegida_md}`,
-                  `Explicación de la correcta: ${feedback.explicacion_correcta_md}`,
-                  `Desarrollo: ${feedback.desarrollo_paso_a_paso_md}`,
-                ].join('\n'),
-              }}
+              contexto={contextoReactivoRevisado(
+                reactivo,
+                ficha?.tema_nombre ?? reactivo.estilo_etiqueta ?? 'Reactivo',
+                selectedClave,
+                feedback,
+              )}
             />
           )}
 

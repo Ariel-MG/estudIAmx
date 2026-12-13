@@ -9,13 +9,23 @@ export type RazonError =
 
 export type EstadoEntradaError = 'pendiente' | 'superada';
 
-export const RAZONES_ERROR: Array<{ value: RazonError; label: string }> = [
-  { value: 'no_sabia_concepto', label: 'No sabía el concepto / tema' },
-  { value: 'error_procedimiento', label: 'Error de procedimiento / cálculo' },
-  { value: 'error_lectura', label: 'Error de lectura / trampa' },
-  { value: 'confusion_opciones', label: 'Confusión entre opciones' },
-  { value: 'falta_tiempo_atasco', label: 'Falta de tiempo / atasco' },
-];
+/** Etiqueta visible de cada Razón de error (fuente única para listas, filtros y MaIA). */
+export const ETIQUETA_RAZON: Record<RazonError, string> = {
+  no_sabia_concepto: 'No sabía el concepto / tema',
+  error_procedimiento: 'Error de procedimiento / cálculo',
+  error_lectura: 'Error de lectura / trampa',
+  confusion_opciones: 'Confusión entre opciones',
+  falta_tiempo_atasco: 'Falta de tiempo / atasco',
+};
+
+export function etiquetaRazon(razon: string | null | undefined): string {
+  if (!razon) return 'Sin razón';
+  return ETIQUETA_RAZON[razon as RazonError] ?? razon;
+}
+
+export const RAZONES_ERROR: Array<{ value: RazonError; label: string }> = (
+  Object.keys(ETIQUETA_RAZON) as RazonError[]
+).map((value) => ({ value, label: ETIQUETA_RAZON[value] }));
 
 export interface EntradaErrorItem {
   id: string;

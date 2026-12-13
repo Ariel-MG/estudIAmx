@@ -2,6 +2,7 @@ import { FichaConceptoItem } from '../types/reactivo';
 import { MaiaStreamFn } from '../types/maia';
 import { MaiaHilo } from './MaiaHilo';
 import { MathContent } from './MathContent';
+import { contextoTema } from '../services/maiaContextos';
 
 interface FichaConceptoCardProps {
   ficha: FichaConceptoItem;
@@ -46,19 +47,7 @@ export function FichaConceptoCard({ ficha, accessToken, maiaStream }: FichaConce
           key={ficha.id}
           accessToken={accessToken}
           stream={maiaStream}
-          contexto={{
-            tipo: 'tema',
-            titulo: ficha.titulo,
-            referencia_id: ficha.id,
-            detalle: [
-              `Idea central: ${ficha.idea_central}`,
-              ficha.formula_latex ? `Fórmula: ${ficha.formula_latex}` : '',
-              `Ejemplo resuelto: ${ficha.ejemplo_resuelto_md}`,
-              `Error típico: ${ficha.error_tipico}`,
-            ]
-              .filter(Boolean)
-              .join('\n'),
-          }}
+          contexto={contextoTema(ficha)}
         />
       )}
     </article>

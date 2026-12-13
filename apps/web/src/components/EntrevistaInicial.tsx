@@ -17,6 +17,7 @@ import {
 } from '../types/entrevista';
 import { MaiaHilo } from './MaiaHilo';
 import { Icon } from './Icon';
+import { contextoEntrevistaCierre } from '../services/maiaContextos';
 
 interface EntrevistaInicialProps {
   mode: 'onboarding' | 'edit';
@@ -671,11 +672,7 @@ export function EntrevistaInicial({
         <MaiaHilo
           accessToken={accessToken}
           stream={apiClient.streamMaiaHilo}
-          contexto={{
-            tipo: 'entrevista_cierre',
-            titulo: 'Cierre de la Entrevista inicial',
-            detalle: `Respuesta abierta del Aspirante: ${contextoAbierto.trim()}`,
-          }}
+          contexto={contextoEntrevistaCierre(contextoAbierto)}
         />
       )}
     </div>

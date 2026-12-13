@@ -10,6 +10,7 @@ import {
 import { MaiaHilo } from './MaiaHilo';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
 import { ReactivoOpciones } from './ReactivoOpciones';
+import { contextoPuntoControl } from '../services/maiaContextos';
 
 interface DiagnosticoViewProps {
   accessToken: string;
@@ -362,32 +363,7 @@ export function DiagnosticoView({ accessToken, apiClient }: DiagnosticoViewProps
                       <MaiaHilo
                         accessToken={accessToken}
                         stream={apiClient.streamMaiaHilo}
-                        contexto={{
-                          tipo: 'punto_control',
-                          titulo: `${rep.institucion_nombre} · ${rep.carrera_nombre}`,
-                          referencia_id: rep.punto_control?.id ?? rep.objetivo_id,
-                          detalle: [
-                            `Reporte honesto: ${rep.resumen_honesto}`,
-                            rep.dominio_promedio !== null
-                              ? `Dominio promedio: ${Math.round(rep.dominio_promedio * 100)}%`
-                              : 'Dominio promedio: sin datos suficientes',
-                            `Brecha crítica: ${rep.brecha_critica ? 'sí' : 'no'}`,
-                            `Semanas restantes al examen: ${rep.semanas_restantes}`,
-                            rep.punto_control
-                              ? `Punto de control: ${rep.punto_control.estado}, programado ${rep.punto_control.fecha_programada}`
-                              : '',
-                            ...resumen.materias.map(
-                              (m) =>
-                                `${m.materia_nombre}: ${
-                                  m.dominio_promedio !== null && m.dominio_promedio !== undefined
-                                    ? `${Math.round(m.dominio_promedio * 100)}%`
-                                    : 'sin datos'
-                                }`,
-                            ),
-                          ]
-                            .filter(Boolean)
-                            .join('\n'),
-                        }}
+                        contexto={contextoPuntoControl(rep, resumen.materias)}
                       />
                     )}
 

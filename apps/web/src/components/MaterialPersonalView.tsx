@@ -4,6 +4,7 @@ import { MaiaStreamFn } from '../types/maia';
 import { EstadoMaterial, MaterialPersonal } from '../types/material';
 import { Icon } from './Icon';
 import { MaiaHilo } from './MaiaHilo';
+import { contextoMaterial } from '../services/maiaContextos';
 
 /**
  * Material personal: PDFs privados del Aspirante. Subida directa al backend, estado de la
@@ -341,11 +342,7 @@ export function MaterialPersonalView({
                       <MaiaHilo
                         accessToken={accessToken}
                         stream={stream}
-                        contexto={{
-                          tipo: 'material_personal',
-                          titulo: m.nombre_archivo,
-                          referencia_id: m.id,
-                        }}
+                        contexto={contextoMaterial(m)}
                       />
                     )}
                     <button

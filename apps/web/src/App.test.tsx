@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -1894,5 +1894,309 @@ describe('Estabilidad de sesión al volver de otra pestaña', () => {
         expect.objectContaining({ opcion_elegida: 'B' }),
       ),
     );
+  });
+});
+
+describe('Cuaderno de errores compacto (ticket 05)', () => {
+  const session = { accessToken: 'valid-token', email: 'mafer@estudiamx.test' };
+
+  function makeErroresApiClient() {
+    const apiClient = createMockApiClient();
+    const entradas = [
+      {
+        id: 'err-1',
+        reactivo_id: 'r-unam-1',
+        reactivo_enunciado_resumen: 'Resuelve 3x - 6 = 0.',
+        tema_id: 'tema-alg',
+        tema_nombre: 'Álgebra',
+        materia_id: 'mat-mat',
+        materia_nombre: 'Matemáticas',
+        institucion_id: 'inst-unam',
+        institucion_nombre: 'UNAM',
+        estado: 'pendiente' as const,
+        razon: null,
+        nota_breve: null,
+        veces_fallado: 2,
+        ultimo_fallo_at: '2026-12-10T10:00:00Z',
+        elegible_repaso_at: '2026-12-11T10:00:00Z',
+        es_elegible_ahora: true,
+      },
+      {
+        id: 'err-2',
+        reactivo_id: 'r-ipn-2',
+        reactivo_enunciado_resumen: 'Calcula la velocidad media.',
+        tema_id: 'tema-cin',
+        tema_nombre: 'Cinemática',
+        materia_id: 'mat-fis',
+        materia_nombre: 'Física',
+        institucion_id: null,
+        institucion_nombre: null,
+        estado: 'superada' as const,
+        razon: 'error_lectura' as const,
+        nota_breve: 'Leer dos veces el enunciado',
+        veces_fallado: 1,
+        ultimo_fallo_at: '2026-12-09T10:00:00Z',
+        elegible_repaso_at: '2026-12-10T10:00:00Z',
+        es_elegible_ahora: false,
+      },
+    ];
+    apiClient.getErrores = vi.fn(async () => ({
+      total_pendientes: 1,
+      total_elegibles_repaso: 1,
+      total_superadas: 1,
+      entradas,
+    }));
+    apiClient.actualizarEntradaError = vi.fn(async (_token, entradaId, payload) => {
+      const current = entradas.find((e) => e.id === entradaId)!;
+      return {
+        ...current,
+        razon: payload.razon !== undefined ? payload.razon : current.razon,
+        nota_breve: payload.nota_breve !== undefined ? payload.nota_breve : current.nota_breve,
+      };
+    });
+    return apiClient;
+  }
+
+  it('en reposo muestra solo resumen, píldora de razón o Sin clasificar, indicador de nota y botón Clasificar o Editar sin controles de edición', async () => {
+    const user = userEvent.setup();
+    const apiClient = makeErroresApiClient();
+    render(<App authClient={createMockAuthClient(session)} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Cuaderno de errores' }));
+    expect(await screen.findByText('Resuelve 3x - 6 = 0.')).toBeInTheDocument();
+
+    const entries = Array.from(document.querySelectorAll<HTMLElement>('.cuaderno-entry'));
+    expect(entries).toHaveLength(2);
+
+    const row1 = within(entries[0]);
+    expect(row1.getByText('Matemáticas · Álgebra · UNAM')).toBeInTheDocument();
+    expect(row1.getByText('Resuelve 3x - 6 = 0.')).toBeInTheDocument();
+    expect(row1.getByText('Fallos: 2')).toBeInTheDocument();
+    expect(row1.getByText('Pendiente')).toBeInTheDocument();
+    expect(row1.getByText('Sin clasificar')).toBeInTheDocument();
+    expect(row1.queryByText('Con nota')).not.toBeInTheDocument();
+    expect(row1.getByRole('button', { name: 'Clasificar' })).toHaveAttribute('aria-expanded', 'false');
+
+    const row2 = within(entries[1]);
+    expect(row2.getByText('Física · Cinemática')).toBeInTheDocument();
+    expect(row2.getByText('Calcula la velocidad media.')).toBeInTheDocument();
+    expect(row2.getByText('Fallos: 1')).toBeInTheDocument();
+    expect(row2.getByText('Superada')).toBeInTheDocument();
+    expect(row2.getByText('Error de lectura / trampa')).toBeInTheDocument();
+    expect(row2.getByText('Con nota')).toBeInTheDocument();
+    expect(row2.getByRole('button', { name: 'Editar' })).toHaveAttribute('aria-expanded', 'false');
+
+    // Los 5 botones de razón y el campo de nota no se muestran hasta abrir una fila.
+    expect(screen.queryByRole('group', { name: 'Razón del fallo' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Nota breve')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Guardar nota' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Listo' })).not.toBeInTheDocument();
+  });
+
+  it('abre una sola fila a la vez (acordeón) y cierra con Listo o Escape devolviendo el foco al disparador', async () => {
+    const user = userEvent.setup();
+    const apiClient = makeErroresApiClient();
+    render(<App authClient={createMockAuthClient(session)} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Cuaderno de errores' }));
+    expect(await screen.findByText('Resuelve 3x - 6 = 0.')).toBeInTheDocument();
+
+    const entries = Array.from(document.querySelectorAll<HTMLElement>('.cuaderno-entry'));
+    const row1 = within(entries[0]);
+    const row2 = within(entries[1]);
+
+    const trigger1 = row1.getByRole('button', { name: 'Clasificar' });
+    const trigger2 = row2.getByRole('button', { name: 'Editar' });
+
+    await user.click(trigger1);
+    expect(trigger1).toHaveAttribute('aria-expanded', 'true');
+    expect(row1.getByRole('group', { name: 'Razón del fallo' })).toBeInTheDocument();
+    expect(row1.getAllByRole('button', { name: /No sabía|Error de|Confusión|Falta de tiempo/ })).toHaveLength(5);
+    expect(row1.getByLabelText('Nota breve')).toBeInTheDocument();
+    expect(row1.getByRole('button', { name: 'Guardar nota' })).toBeInTheDocument();
+    expect(row1.getByRole('button', { name: 'Listo' })).toBeInTheDocument();
+
+    // Abrir la segunda fila cierra automáticamente la primera.
+    await user.click(trigger2);
+    expect(trigger1).toHaveAttribute('aria-expanded', 'false');
+    expect(row1.queryByRole('group', { name: 'Razón del fallo' })).not.toBeInTheDocument();
+    expect(trigger2).toHaveAttribute('aria-expanded', 'true');
+    expect(row2.getByLabelText('Nota breve')).toHaveValue('Leer dos veces el enunciado');
+
+    // Escape dentro de la fila expandida la pliega y devuelve el foco al botón disparador.
+    const nota2 = row2.getByLabelText('Nota breve');
+    nota2.focus();
+    await user.keyboard('{Escape}');
+    expect(trigger2).toHaveAttribute('aria-expanded', 'false');
+    expect(row2.queryByLabelText('Nota breve')).not.toBeInTheDocument();
+    expect(trigger2).toHaveFocus();
+
+    // Listo también pliega la fila y devuelve el foco al botón disparador.
+    await user.click(trigger1);
+    await user.click(row1.getByRole('button', { name: 'Listo' }));
+    expect(trigger1).toHaveAttribute('aria-expanded', 'false');
+    expect(row1.queryByLabelText('Nota breve')).not.toBeInTheDocument();
+    expect(trigger1).toHaveFocus();
+  });
+
+  it('guarda la razón por PATCH manteniendo la fila abierta y aísla el estado de carga por fila', async () => {
+    const user = userEvent.setup();
+    const apiClient = makeErroresApiClient();
+    let resolvePatch!: (value: Awaited<ReturnType<ApiClient['actualizarEntradaError']>>) => void;
+    apiClient.actualizarEntradaError = vi.fn(
+      () =>
+        new Promise<Awaited<ReturnType<ApiClient['actualizarEntradaError']>>>((resolve) => {
+          resolvePatch = resolve;
+        }),
+    );
+
+    render(<App authClient={createMockAuthClient(session)} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Cuaderno de errores' }));
+    expect(await screen.findByText('Resuelve 3x - 6 = 0.')).toBeInTheDocument();
+
+    const entries = Array.from(document.querySelectorAll<HTMLElement>('.cuaderno-entry'));
+    const row1 = within(entries[0]);
+    const row2 = within(entries[1]);
+
+    await user.click(row1.getByRole('button', { name: 'Clasificar' }));
+    await user.click(row1.getByRole('button', { name: 'Error de procedimiento / cálculo' }));
+
+    expect(apiClient.actualizarEntradaError).toHaveBeenCalledWith('valid-token', 'err-1', {
+      razon: 'error_procedimiento',
+    });
+
+    // Mientras PATCH está pendiente en fila 1: solo los controles de fila 1 se bloquean.
+    expect(row1.getByRole('button', { name: 'Error de procedimiento / cálculo' })).toBeDisabled();
+    expect(row1.getByLabelText('Nota breve')).toBeDisabled();
+    expect(row1.getByRole('button', { name: 'Guardar nota' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Repasar pendientes \(1\)/i })).toBeEnabled();
+    expect(row2.getByRole('button', { name: 'Editar' })).toBeEnabled();
+
+    // Resuelve el PATCH mientras seguimos en fila 1.
+    await act(async () => {
+      resolvePatch({
+        id: 'err-1',
+        reactivo_id: 'r-unam-1',
+        reactivo_enunciado_resumen: 'Resuelve 3x - 6 = 0.',
+        tema_id: 'tema-alg',
+        tema_nombre: 'Álgebra',
+        materia_id: 'mat-mat',
+        materia_nombre: 'Matemáticas',
+        institucion_id: 'inst-unam',
+        institucion_nombre: 'UNAM',
+        estado: 'pendiente',
+        razon: 'error_procedimiento',
+        nota_breve: null,
+        veces_fallado: 2,
+        ultimo_fallo_at: '2026-12-10T10:00:00Z',
+        elegible_repaso_at: '2026-12-11T10:00:00Z',
+        es_elegible_ahora: true,
+      });
+    });
+
+    // La fila permanece abierta para añadir nota enseguida y actualiza su estado.
+    expect(row1.getByLabelText('Nota breve')).toBeInTheDocument();
+    expect(row1.getByLabelText('Nota breve')).toBeEnabled();
+    expect(row1.getByRole('button', { name: 'Editar' })).toHaveAttribute('aria-expanded', 'true');
+    expect(row1.getAllByText('Error de procedimiento / cálculo').length).toBeGreaterThanOrEqual(2);
+    expect(row1.getByRole('button', { name: 'Error de procedimiento / cálculo' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('guarda la nota breve con confirmación inline discreta sin bloquear el resto del cuaderno', async () => {
+    const user = userEvent.setup();
+    const apiClient = makeErroresApiClient();
+    let resolveNotePatch!: (value: Awaited<ReturnType<ApiClient['actualizarEntradaError']>>) => void;
+    apiClient.actualizarEntradaError = vi.fn(
+      () =>
+        new Promise<Awaited<ReturnType<ApiClient['actualizarEntradaError']>>>((resolve) => {
+          resolveNotePatch = resolve;
+        }),
+    );
+
+    render(<App authClient={createMockAuthClient(session)} apiClient={apiClient} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Cuaderno de errores' }));
+    expect(await screen.findByText('Resuelve 3x - 6 = 0.')).toBeInTheDocument();
+
+    const entries = Array.from(document.querySelectorAll<HTMLElement>('.cuaderno-entry'));
+    const row1 = within(entries[0]);
+    const row2 = within(entries[1]);
+
+    await user.click(row1.getByRole('button', { name: 'Clasificar' }));
+    await user.type(row1.getByLabelText('Nota breve'), 'Revisar despeje');
+    await user.click(row1.getByRole('button', { name: 'Guardar nota' }));
+
+    expect(apiClient.actualizarEntradaError).toHaveBeenCalledWith('valid-token', 'err-1', {
+      nota_breve: 'Revisar despeje',
+    });
+
+    // Estado de carga aislado: fila 1 bloqueada, pero se puede abrir fila 2 y editarla sin bloqueo.
+    expect(row1.getByRole('button', { name: 'Guardar nota' })).toBeDisabled();
+    await user.click(row2.getByRole('button', { name: 'Editar' }));
+    expect(row2.getByRole('button', { name: 'Guardar nota' })).toBeEnabled();
+    expect(row2.getByLabelText('Nota breve')).toBeEnabled();
+
+    await act(async () => {
+      resolveNotePatch({
+        id: 'err-1',
+        reactivo_id: 'r-unam-1',
+        reactivo_enunciado_resumen: 'Resuelve 3x - 6 = 0.',
+        tema_id: 'tema-alg',
+        tema_nombre: 'Álgebra',
+        materia_id: 'mat-mat',
+        materia_nombre: 'Matemáticas',
+        institucion_id: 'inst-unam',
+        institucion_nombre: 'UNAM',
+        estado: 'pendiente',
+        razon: null,
+        nota_breve: 'Revisar despeje',
+        veces_fallado: 2,
+        ultimo_fallo_at: '2026-12-10T10:00:00Z',
+        elegible_repaso_at: '2026-12-11T10:00:00Z',
+        es_elegible_ahora: true,
+      });
+    });
+
+    // Indicador de nota en fila 1; al guardar nota en fila 2 aparece confirmación inline discreta.
+    expect(row1.getByText('Con nota')).toBeInTheDocument();
+
+    let resolveRow2Patch!: (value: Awaited<ReturnType<ApiClient['actualizarEntradaError']>>) => void;
+    apiClient.actualizarEntradaError = vi.fn(
+      () =>
+        new Promise<Awaited<ReturnType<ApiClient['actualizarEntradaError']>>>((resolve) => {
+          resolveRow2Patch = resolve;
+        }),
+    );
+
+    await user.clear(row2.getByLabelText('Nota breve'));
+    await user.type(row2.getByLabelText('Nota breve'), 'Verificar unidades');
+    await user.click(row2.getByRole('button', { name: 'Guardar nota' }));
+
+    await act(async () => {
+      resolveRow2Patch({
+        id: 'err-2',
+        reactivo_id: 'r-ipn-2',
+        reactivo_enunciado_resumen: 'Calcula la velocidad media.',
+        tema_id: 'tema-cin',
+        tema_nombre: 'Cinemática',
+        materia_id: 'mat-fis',
+        materia_nombre: 'Física',
+        institucion_id: null,
+        institucion_nombre: null,
+        estado: 'superada',
+        razon: 'error_lectura',
+        nota_breve: 'Verificar unidades',
+        veces_fallado: 1,
+        ultimo_fallo_at: '2026-12-09T10:00:00Z',
+        elegible_repaso_at: '2026-12-10T10:00:00Z',
+        es_elegible_ahora: false,
+      });
+    });
+
+    expect(row2.getByText('Nota guardada.')).toBeInTheDocument();
   });
 });

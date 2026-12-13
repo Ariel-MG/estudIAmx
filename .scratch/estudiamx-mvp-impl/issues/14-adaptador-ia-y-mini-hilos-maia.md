@@ -4,10 +4,14 @@
 
 **Blocked by:** 08: Diagnóstico fraccionado, reporte honesto y Puntos de control; 09: Modo foco de Práctica, Ficha de concepto y resiliencia a micro-cortes; 13: Patrones de fallo, intervenciones y reajuste dinámico del Plan de estudio
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] El adaptador multimodelo en FastAPI consume el LLM local en `silver-moose` por defecto, transmite respuestas mediante streaming SSE (<100 s) y conmuta automáticamente a Google Gemini API (respetando un tope mensual configurable en servidor) si el modelo local falla o no responde.
 - [ ] Si tanto el servicio local como el fallback no están disponibles o se alcanza el tope mensual, la UI degrada limpiamente avisando que `MaIA` no está disponible temporalmente, sin bloquear en ningún momento `Calendario semanal`, `Práctica`, `Simulacro` ni `Cuaderno de errores`.
 - [ ] Existen mini-hilos contextuales acotados a 3–5 turnos anclados a su vista correspondiente (sin chat libre global ni burbuja flotante): cierre abierto de `Entrevista inicial`, síntesis de `Patrones de fallo` / `Puntos de control`, dudas en un `Reactivo` o `Tema`/`Ficha de concepto` y ayuda breve sobre la pantalla actual.
 - [ ] El prompt y los límites de salida de `MaIA` (2–4 líneas en explicación de inciso; ≤1 párrafo + acción concreta en síntesis de `Patrones de fallo`; cero openings aduladores, motivación vacía ni emojis decorativos) pasan una batería automatizada contra un *golden set* de ~15–20 casos representativos.
 - [ ] Las tarjetas y contenedores de `MaIA` respetan `DESIGN.md` (sin bordes de acento izquierdos).
+
+## Comments
+
+- 2026-12-13: Resolved on integration branch `feat/mvp-impl`. Commits: d215d1a, a930c14 (+ review fixes ad37c73, 2af6535). Live golden set pending MAIA_* env vars on silver-moose/Gemini.

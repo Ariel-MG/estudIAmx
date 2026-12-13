@@ -4,7 +4,7 @@
 
 **Blocked by:** 02: Despliegue piloto en Cloudflare Pages y silver-moose (Tunnel + Access); 08: Diagnóstico fraccionado, reporte honesto y Puntos de control; 10: Cuaderno de errores: captura automática, 5 razones y repaso diferido
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Pasada de pulido UI completada sobre todas las pantallas implementadas (`Entrevista inicial`, `Plan de estudio`, `Calendario semanal`, `Diagnóstico`, `Práctica`, `Ficha de concepto`, `Cuaderno de errores`): cero bordes de acento o sombreados izquierdos en tarjetas, tipografías `Newsreader`/`Inter`/`Noto Serif Medium` servidas correctamente y consistencia con `DESIGN.md`.
 - [ ] Auditoría de accesibilidad aprobada en modo claro y modo oscuro: contraste AA/AAA verificado, navegación por teclado sin trampas de foco, indicadores de foco visibles y etiquetas semánticas/ARIA correctas para lectores de pantalla.
@@ -26,3 +26,5 @@
 - [ ] Alternar tema claro/oscuro en dispositivo; revisar foco visible con teclado (Tab) y TalkBack en una sesión corta.
 - [ ] Verificar que la marca de 16 px (favicon/rail) es reconocible en la tablet y que las fuentes se sirven (sin FOUT largo) offline tras instalar la PWA.
 - [ ] Sesión real de ~25 min con Mafer: iniciar, retomar bloque, revisar una Entrada de error, salir de Foco.
+
+- 2026-12-13: Resolved on integration branch `feat/mvp-impl`. Commits: 743e272 (+ review fixes 9947afb). Real-deploy and physical-device validation is left to the human: see checklist above.

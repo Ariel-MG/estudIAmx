@@ -4,7 +4,7 @@
 
 **Blocked by:** 09: Modo foco de Práctica, Ficha de concepto y resiliencia a micro-cortes
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Todo `Intento` fallido o con *atasco de tiempo* en `Práctica` crea o reabre una `Entrada de error` en estado *Pendiente* en el `Cuaderno de errores` (y nunca desde `Diagnóstico`).
 - [ ] Ante *atasco de tiempo* (o respuesta en blanco por reloj), la razón *Falta de tiempo / atasco* se auto-asigna; el `Aspirante` puede etiquetar o ajustar cualquiera de las 5 razones cerradas con 1 toque y añadir una nota de 1 línea tanto desde el feedback como desde el `Cuaderno de errores`.
@@ -12,3 +12,7 @@
 - [ ] Una `Entrada de error` pasa a *Superada* únicamente tras 1 `Intento` exitoso y ágil (sin *atasco de tiempo*) realizado de forma diferida (≥24h).
 - [ ] La vista filtrable del `Cuaderno de errores` permite filtrar por `Materia`, `Tema`, `Institución`, razón y estado (*Pendiente* / *Superada*).
 - [ ] Pruebas unitarias y de API verifican captura, auto-asignación de razón, elegibilidad ≥24h, selección de variación equivalente y transición a *Superada*.
+
+## Comments
+
+- 2026-12-13: Resolved on integration branch `feat/mvp-impl`. Commits: 9813a2a.

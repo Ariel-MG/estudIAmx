@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Entrevista inicial y edición de Objetivos de admisión
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Al terminar la `Entrevista inicial`, el `Aspirante` recibe de inmediato su `Plan de estudio` preliminar y su primer `Calendario semanal` sin esperar a completar el `Diagnóstico`.
 - [ ] El motor determinístico calcula las 4 `Fases` (`Cimientos` ~40%, `Refuerzo dirigido` ~30%, `Simulacros por Institución` ~20%, `Afinación final` ~10%), acotando las dos últimas fases a las últimas 10–12 semanas en horizontes >6 meses (con `Simulacro` de pulso cada ~6–8 semanas en `Refuerzo dirigido`) y fusionando `Cimientos` + `Refuerzo dirigido` en horizontes <8 semanas.
@@ -12,3 +12,7 @@
 - [ ] El generador del `Calendario semanal` asigna primero los `Componentes prácticos` (protegidos, nunca desplazados por teoría), luego ranuras cortas (~20–30 min) exclusivamente para `Práctica` de 1 `Tema` o repaso rápido, y finalmente ranuras largas (45–90 min) para `Temas` nuevos/débiles y `Simulacros`.
 - [ ] La UI muestra la vista del `Plan de estudio` (`Fases`, horizonte y distribución) y el `Calendario semanal` con `Bloques de estudio` diferenciando claramente bloques teóricos, `Componentes prácticos` y duración.
 - [ ] Toda la lógica del motor está cubierta por pruebas unitarias determinísticas (horizontes largos, cortos, 1 objetivo, múltiples objetivos con traslape y protección de `Componentes prácticos`).
+
+## Comments
+
+- 2026-12-13: Resolved on integration branch `feat/mvp-impl`. Commits: f0f8504.

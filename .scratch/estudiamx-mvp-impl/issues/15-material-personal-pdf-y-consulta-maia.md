@@ -4,9 +4,13 @@
 
 **Blocked by:** 14: Adaptador IA (LLM local + fallback Gemini) y mini-hilos contextuales de MaIA
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] El `Aspirante` puede subir uno o varios archivos PDF como `Material personal`, ver su estado de procesamiento asíncrono (*Procesando* / *Listo* / *Error*) y gestionarlos desde su espacio privado.
 - [ ] Los PDFs en Supabase Storage y sus fragmentos/índices en PostgreSQL están protegidos por RLS estricto por `Aspirante`; pruebas automatizadas verifican que ningún otro `Aspirante` puede acceder a ellos y que nunca aparecen en el banco global ni en `Simulacros`.
 - [ ] El `Aspirante` puede abrir un mini-hilo contextual de `MaIA` (3–5 turnos, SSE) sobre su `Material personal`, con fallback automático a Google Gemini API si el documento excede la VRAM local de `silver-moose`.
 - [ ] La acción de borrado elimina de forma completa y verificable tanto el archivo en Storage como todos sus fragmentos/índices y metadatos asociados.
+
+## Comments
+
+- 2026-12-13: Resolved on integration branch `feat/mvp-impl`. Commits: 3a12ae3, b5412b0 (+ review fixes 6dd2b1e). Pending: apply migration 0014/0015 on Supabase and set SUPABASE_SERVICE_ROLE_KEY.

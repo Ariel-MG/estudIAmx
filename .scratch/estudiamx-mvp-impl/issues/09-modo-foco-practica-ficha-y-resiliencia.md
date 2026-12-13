@@ -4,7 +4,7 @@
 
 **Blocked by:** 06: Interacción diaria del Calendario semanal, política anti-deuda y cierre de objetivos; 07: Pipeline offline de contenido verificado y seed Ola 1 (Diagnóstico + Cimientos)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] El `Aspirante` puede abrir la `Ficha de concepto` del `Tema` (~200–350 palabras con idea central, regla/fórmula en KaTeX, ejemplo resuelto y error típico) antes o durante una `Práctica`.
 - [ ] La `Práctica` corre en modo foco limpio, conserva el número nativo de incisos del examen de referencia con etiqueta discreta (`Estilo UNAM`, `Estilo UAM`, etc.) y permite cerrar antes sin penalización conservando los `Intentos` ya guardados.
@@ -13,3 +13,7 @@
 - [ ] El botón *"Reportar error"* permite reportar un `Reactivo` en vivo, enviándolo a cuarentena para que deje de servirse en futuras sesiones.
 - [ ] Cada `Intento` actualiza el `Dominio de tema` (precisión, velocidad y recencia) y, ante un micro-corte de red, los `Intentos` se persisten localmente en el navegador y se sincronizan de forma idempotente al recuperar conexión.
 - [ ] Pruebas automatizadas cubren cálculo de *atasco de tiempo*, actualización de `Dominio de tema`, cuarentena de `Reactivos` y sincronización idempotente de `Intentos`.
+
+## Comments
+
+- 2026-12-13: Resolved on integration branch `feat/mvp-impl`. Commits: 33a6bda.

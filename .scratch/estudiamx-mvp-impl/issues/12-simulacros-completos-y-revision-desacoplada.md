@@ -4,7 +4,7 @@
 
 **Blocked by:** 09: Modo foco de Práctica, Ficha de concepto y resiliencia a micro-cortes; 10: Cuaderno de errores: captura automática, 5 razones y repaso diferido
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] El banco global verificado (vía pipeline *offline* de 3 capas) cuenta con suficientes `Reactivos` propios para armar `Simulacros` completos de UNAM Área 4, UAM CAD, IPN Área 1 e INBAL Artes Visuales.
 - [ ] El ensamblador de `Simulacro` respeta exactamente la configuración del `Examen de admisión` desde el catálogo (número de `Reactivos`, incisos, distribución por `Sección teórica`/`Materia` y duración oficial) y aplica la política de frescura: (1) nunca vistos → (2) variaciones equivalentes → (3) reutilización antigua solo como último recurso.
@@ -12,3 +12,7 @@
 - [ ] Al finalizar, se muestra un resumen inmediato con desglose por `Materia` y resultado ponderado (incluyendo regla 70/30 con promedio de bachillerato en UAM cuando está capturado), sin obligar a revisar pregunta por pregunta para cerrar.
 - [ ] Todos los fallos, blancos por reloj y *atascos de tiempo* pasan automáticamente como `Entradas de error` (*Pendientes*) al `Cuaderno de errores`, y los `Intentos` actualizan el `Dominio de tema`.
 - [ ] Pruebas automatizadas verifican el ensamblaje con frescura, corte automático, ponderación 70/30 de UAM, persistencia ante micro-cortes y envío al `Cuaderno de errores`.
+
+## Comments
+
+- 2026-12-13: Resolved on integration branch `feat/mvp-impl`. Commits: f6f5e04 (+ review fixes b5c3772, 6dd2b1e).

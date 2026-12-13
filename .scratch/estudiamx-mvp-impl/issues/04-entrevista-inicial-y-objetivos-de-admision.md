@@ -4,7 +4,7 @@
 
 **Blocked by:** 03: Catálogo académico configurable (UNAM, IPN, UAM, INBAL) y taxonomía canónica
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] El `Aspirante` nuevo entra directamente a la `Entrevista inicial` paso a paso con selectores ligeros y sin fricción, utilizable cómodamente en desktop, Galaxy Tab S9+ y celular.
 - [ ] Soporta uno o varios `Objetivos de admisión` de distintas `Instituciones`, cada uno con prioridad *Principal* o *Secundario* y fecha/ventana estimada precargada y editable.
@@ -12,3 +12,7 @@
 - [ ] Captura promedio de bachillerato opcional, autopercepción en 3 niveles (*fuerte / regular / en cero*) por cada `Materia` canónica aplicable (sin duplicar por `Institución`) y campo opcional abierto de contexto al cierre.
 - [ ] Al completar la `Entrevista inicial`, los datos quedan persistidos en Supabase con RLS por `Aspirante` y son editables después en cualquier momento sin borrar ni reiniciar el `Diagnóstico`.
 - [ ] El flujo y validaciones de API están cubiertos con pruebas automatizadas.
+
+## Comments
+
+- 2026-12-13: Resolved on integration branch `feat/mvp-impl`. Commits: 743e873.

@@ -4,7 +4,7 @@
 
 **Blocked by:** 05: Motor de Plan de estudio (4 Fases) y Calendario semanal inicial
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] El `Aspirante` puede mover o intercambiar `Bloques de estudio` dentro de la semana en curso con 1 toque (funcional en pantalla táctil y desktop).
 - [ ] Los `Bloques de estudio` de `Componentes prácticos` pueden registrarse manualmente como *Completados* (creando su `Sesión de estudio`) sin evaluación automática.
@@ -13,3 +13,7 @@
 - [ ] Tras ≥7–10 días sin actividad registrada, el sistema ofrece y ejecuta un recálculo limpio desde hoy sin mensajes de regaño, programando 2–3 días de arranque ligero.
 - [ ] El motor aplica el sesgo de cercanía en las últimas 3–4 semanas antes de un `Examen de admisión` y, cuando el `Aspirante` confirma un `Objetivo de admisión` como *Presentado*, reasigna de inmediato el 100% del presupuesto teórico a los objetivos restantes.
 - [ ] Pruebas unitarias y de API verifican transiciones de estado (*Planeado* / *Completado* / *Omitido*), pausa larga, sesgo de cercanía y cierre de objetivo.
+
+## Comments
+
+- 2026-12-13: Resolved on integration branch `feat/mvp-impl`. Commits: ea70e1e.

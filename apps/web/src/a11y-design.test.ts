@@ -120,4 +120,11 @@ describe('consistencia con DESIGN.md', () => {
   it('el shell no impone alto mínimo que rompa landscape corto', () => {
     expect(globalCss).not.toMatch(/min-height:\s*600px/);
   });
+
+  it('los steppers táctiles mantienen objetivo mínimo de 44 × 44 px (--tap-target)', () => {
+    expect(tokensCss).toMatch(/--tap-target:\s*44px/);
+    const stepperBtn = globalCss.match(/\.stepper-btn\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(stepperBtn).toMatch(/min-width:\s*var\(--tap-target\)/);
+    expect(stepperBtn).toMatch(/min-height:\s*var\(--tap-target\)/);
+  });
 });

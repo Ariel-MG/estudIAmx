@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import tokensCss from './styles/tokens.css?raw';
 import globalCss from './styles/global.css?raw';
@@ -136,5 +138,33 @@ describe('consistencia con DESIGN.md', () => {
     expect(noMasterBlock).toMatch(
       /grid-template-columns:\s*var\(--rail-width\)\s+minmax\(0,\s*1fr\)/,
     );
+  });
+
+  it('no usa apodos prohibidos para MaIA en el código fuente web (CODING_STANDARDS §4)', () => {
+    const srcRoot = join(import.meta.dirname);
+    const bannedPattern = /(?<![\p{L}\p{N}_])(tutor ia|chatbot|bot|asistente)(?![\p{L}\p{N}_])/iu;
+    const collectSourceFiles = (dir: string): string[] => {
+      const files: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === 'test' || entry.name === 'styles' || entry.name === 'assets') continue;
+          files.push(...collectSourceFiles(full));
+        } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name)) {
+          files.push(full);
+        }
+      }
+      return files;
+    };
+
+    const offenders: string[] = [];
+    for (const file of collectSourceFiles(srcRoot)) {
+      const content = readFileSync(file, 'utf8');
+      const match = content.match(bannedPattern);
+      if (match) {
+        offenders.push(`${file}: ${match[0]}`);
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 });

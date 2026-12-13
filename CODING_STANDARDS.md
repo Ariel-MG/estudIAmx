@@ -24,5 +24,6 @@ Judgement-call rules enforced by `/code-review`. Mechanical checks (`ruff`, `tsc
 
 ## 4. Domain language & Cuenta design discipline
 
-- Use canonical terms from `GLOSSARY.md` in UI copy, API payloads, and docs. Never call `MaIA` «Tutor IA», «chatbot», «bot», or «asistente».
+- Use canonical terms from `GLOSSARY.md` in UI copy, API payloads, and docs (e.g., `Simulacro` rather than «examen»); banned `MaIA` aliases (`Tutor IA`, `chatbot`, `bot`, `asistente`) are enforced mechanically in `apps/web/src/a11y-design.test.ts`.
 - Follow `DESIGN.md`: no side accent borders (`border-left`) or heavy shadows on cards, no gamification (streaks, XP, confetti, rankings), no red alert colors (use `ochre`), and keep `Dibujo protegido` protected from replanning.
+- Route global keyboard shortcuts inside `Modo Foco` through `useFocusSession` / `useFocusSecondaryLayer`, and avoid attaching ad-hoc `window` `keydown` listeners outside Focus.

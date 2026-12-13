@@ -468,3 +468,20 @@ def test_ponderacion_uam_70_30_and_direct_scoring() -> None:
     )
     assert unam_res.cumple_promedio_minimo is True
     assert unam_res.puntaje_final == pytest.approx(80.0)
+
+
+def test_uam_sin_promedio_muestra_solo_el_puntaje_del_examen_sin_ponderar() -> None:
+    # 60/80 = 75.0: sin promedio no se aplica 70/30 ni se tope a 70.
+    res = calcular_puntaje_ponderado(
+        aciertos=60,
+        total_reactivos=80,
+        reglas_ponderacion={
+            "tipo": "ponderado_bachillerato",
+            "peso_examen": 0.70,
+            "peso_promedio": 0.30,
+            "promedio_minimo": 7.0,
+        },
+        promedio_bachillerato=None,
+    )
+    assert res.puntaje_final == pytest.approx(75.0)
+    assert res.ponderacion_aplicada is False

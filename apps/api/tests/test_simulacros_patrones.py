@@ -47,7 +47,10 @@ BASE_MIGRATIONS = [
     MIGRATIONS_DIR / "0009_practica_intentos_cuarentena.sql",
     MIGRATIONS_DIR / "0010_cuaderno_errores.sql",
     MIGRATIONS_DIR / "0012_simulacros_patrones_reajuste.sql",
+    MIGRATIONS_DIR / "0013_maia_uso_llm.sql",
+    MIGRATIONS_DIR / "0015_revision_simulacros_maia_rls.sql",
 ]
+MIGRACION_0012 = MIGRATIONS_DIR / "0012_simulacros_patrones_reajuste.sql"
 
 SUPABASE_AUTH_SHIM_SQL = """
 DO $$
@@ -273,13 +276,14 @@ def migrated_wave8_db(wave8_postgres_dsn: str) -> str:
     migrations = list(BASE_MIGRATIONS)
     seed_0011 = MIGRATIONS_DIR / "0011_seed_simulacros_ola_1.sql"
     if seed_0011.exists():
-        migrations.insert(-1, seed_0011)
+        migrations.insert(migrations.index(MIGRACION_0012), seed_0011)
 
     with psycopg.connect(wave8_postgres_dsn, autocommit=True) as conn, conn.cursor() as cur:
         cur.execute(SUPABASE_AUTH_SHIM_SQL)
         for path in migrations:
             cur.execute(path.read_text(encoding="utf-8"))
-        # Verificar idempotencia de 0012
+        # Verificar idempotencia de 0012 y de la migración de revisión
+        cur.execute(MIGRACION_0012.read_text(encoding="utf-8"))
         cur.execute(BASE_MIGRATIONS[-1].read_text(encoding="utf-8"))
         cur.execute(
             """
@@ -363,6 +367,8 @@ def test_e2e_simulacro_uam_patrones_reajustes_y_rls(
     assert len(prog.json()["pausas_emergencia"]) == 1
 
     # 3. Finalizar con corte automático y ponderación 70/30 UAM + envío al Cuaderno de errores
+    with psycopg.connect(migrated_wave8_db, autocommit=True) as conn:
+        conn.execute("UPDATE public.simulacros SET expira_at = now() WHERE id = %s", (sim_id,))
     fin = wave8_client.post(
         f"/api/v1/simulacros/{sim_id}/finalizar",
         headers=headers_a,
@@ -477,3 +483,200 @@ def test_e2e_simulacro_uam_patrones_reajustes_y_rls(
                 ids = [row[0] for row in cur.fetchall()]
                 assert asp_a not in ids, f"Fuga RLS en {table}: {ids}"
         conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# 3. Reglas del servidor para Simulacros (revisión de código, ticket 12)
+# ---------------------------------------------------------------------------
+def _aspirante_con_entrevista(
+    client: TestClient, dsn: str, *, promedio: float | None = 9.0
+) -> dict[str, str]:
+    aspirante_id = str(uuid4())
+    email = f"asp-{aspirante_id[:8]}@ejemplo.mx"
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute("INSERT INTO public.pilot_whitelist (email, active) VALUES (%s, true)", (email,))
+    headers = {"Authorization": f"Bearer {_make_token(aspirante_id, email)}"}
+    payload = {
+        "cuota_practica_semanal_min": 0,
+        "promedio_bachillerato": promedio,
+        "objetivos": [
+            {
+                "carrera_id": CARRERA_UAM_DI,
+                "prioridad": "principal",
+                "estado": "activo",
+                "fecha_examen_estimada": (date.today() + timedelta(weeks=18)).isoformat(),
+            }
+        ],
+        "disponibilidad": [
+            {"dia_semana": 0, "tipo_ranura": "corta", "duracion_minutos": 25, "cantidad_ranuras": 1},
+            {"dia_semana": 3, "tipo_ranura": "larga", "duracion_minutos": 60, "cantidad_ranuras": 1},
+        ],
+        "autopercepcion": [{"materia_id": MATERIA_MATEMATICAS, "nivel": "regular"}],
+    }
+    assert client.put("/api/v1/entrevista", headers=headers, json=payload).status_code == 200
+    return headers
+
+
+def _iniciar_uam(client: TestClient, headers: dict[str, str]) -> dict:
+    res = client.post("/api/v1/simulacros/iniciar", headers=headers, json={"examen_id": EXAMEN_UAM_CAD})
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def _vencer(dsn: str, simulacro_id: str, *, minutos: int = 10) -> None:
+    """Simula el paso del reloj: el Simulacro expiró hace `minutos`."""
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE public.simulacros SET expira_at = now() - make_interval(mins => %s) WHERE id = %s",
+            (minutos, simulacro_id),
+        )
+
+
+def _entradas_por_reactivo(client: TestClient, headers: dict[str, str]) -> dict[str, dict]:
+    res = client.get("/api/v1/errores", headers=headers)
+    assert res.status_code == 200
+    return {e["reactivo_id"]: e for e in res.json()["entradas"]}
+
+
+def test_simulacro_vencido_rechaza_respuestas_y_corta_por_reloj(
+    wave8_client: TestClient, migrated_wave8_db: str
+) -> None:
+    headers = _aspirante_con_entrevista(wave8_client, migrated_wave8_db)
+    sim = _iniciar_uam(wave8_client, headers)
+    r1, r2 = sim["reactivos"][0]["id"], sim["reactivos"][1]["id"]
+    ok = wave8_client.patch(
+        f"/api/v1/simulacros/{sim['simulacro_id']}/progreso",
+        headers=headers,
+        json={"respuestas": {r1: "A"}},
+    )
+    assert ok.status_code == 200
+    _vencer(migrated_wave8_db, sim["simulacro_id"])
+
+    tarde = wave8_client.patch(
+        f"/api/v1/simulacros/{sim['simulacro_id']}/progreso",
+        headers=headers,
+        json={"respuestas": {r2: "B"}},
+    )
+    assert tarde.status_code == 409
+
+    # El cliente dice que no fue por tiempo y manda respuestas nuevas: el servidor manda.
+    fin = wave8_client.post(
+        f"/api/v1/simulacros/{sim['simulacro_id']}/finalizar",
+        headers=headers,
+        json={"respuestas": {r2: "B"}, "corte_por_tiempo": False},
+    )
+    assert fin.status_code == 200
+    assert fin.json()["estado"] == "corte_automatico"
+
+    entradas = _entradas_por_reactivo(wave8_client, headers)
+    # r2 llegó tarde: cuenta como blanco por reloj.
+    assert entradas[r2]["razon"] == "falta_tiempo_atasco"
+
+
+def test_blanco_en_finalizacion_manual_no_se_etiqueta_como_falta_de_tiempo(
+    wave8_client: TestClient, migrated_wave8_db: str
+) -> None:
+    headers = _aspirante_con_entrevista(wave8_client, migrated_wave8_db)
+    sim = _iniciar_uam(wave8_client, headers)
+    blanco = sim["reactivos"][0]["id"]
+
+    fin = wave8_client.post(
+        f"/api/v1/simulacros/{sim['simulacro_id']}/finalizar",
+        headers=headers,
+        json={"respuestas": {}, "corte_por_tiempo": True},
+    )
+    assert fin.status_code == 200
+    # Faltaba casi todo el tiempo: no es corte automático aunque el cliente lo diga.
+    assert fin.json()["estado"] == "finalizado"
+    entradas = _entradas_por_reactivo(wave8_client, headers)
+    assert entradas[blanco]["razon"] is None
+
+
+def test_finalizar_dos_veces_no_duplica_intentos_ni_errores(
+    wave8_client: TestClient, migrated_wave8_db: str
+) -> None:
+    headers = _aspirante_con_entrevista(wave8_client, migrated_wave8_db)
+    sim = _iniciar_uam(wave8_client, headers)
+    url = f"/api/v1/simulacros/{sim['simulacro_id']}/finalizar"
+
+    primero = wave8_client.post(url, headers=headers, json={"respuestas": {}})
+    segundo = wave8_client.post(url, headers=headers, json={"respuestas": {}})
+
+    assert primero.status_code == segundo.status_code == 200
+    assert segundo.json() == primero.json()
+    entradas = _entradas_por_reactivo(wave8_client, headers)
+    assert entradas and all(e["veces_fallado"] == 1 for e in entradas.values())
+
+
+def test_simulacro_abandonado_se_cierra_solo_y_sus_errores_llegan_al_cuaderno(
+    wave8_client: TestClient, migrated_wave8_db: str
+) -> None:
+    headers = _aspirante_con_entrevista(wave8_client, migrated_wave8_db)
+    sim = _iniciar_uam(wave8_client, headers)
+    _vencer(migrated_wave8_db, sim["simulacro_id"], minutos=60)
+
+    lista = wave8_client.get("/api/v1/simulacros", headers=headers).json()
+    assert [s["estado"] for s in lista if s["simulacro_id"] == sim["simulacro_id"]] == [
+        "corte_automatico"
+    ]
+    entradas = _entradas_por_reactivo(wave8_client, headers)
+    assert sim["reactivos"][0]["id"] in entradas
+    assert entradas[sim["reactivos"][0]["id"]]["razon"] == "falta_tiempo_atasco"
+
+
+def _cuotas_oficiales(dsn: str, examen_id: str) -> dict[str, int]:
+    with psycopg.connect(dsn) as conn:
+        rows = conn.execute(
+            """
+            SELECT sm.materia_id::text, SUM(sm.num_reactivos)::int
+            FROM public.secciones_teoricas st
+            INNER JOIN public.seccion_materias sm ON sm.seccion_id = st.id
+            WHERE st.examen_id = %s
+            GROUP BY sm.materia_id
+            """,
+            (examen_id,),
+        ).fetchall()
+    return dict(rows)
+
+
+def test_simulacro_respeta_distribucion_oficial_sin_rellenar_con_otras_materias(
+    wave8_client: TestClient, migrated_wave8_db: str
+) -> None:
+    cuotas = _cuotas_oficiales(migrated_wave8_db, EXAMEN_UAM_CAD)
+    materia_corta = "70000000-0000-4000-8000-000000000016"  # cuota 10, banco 10
+    # Deja la Materia con 3 reactivos menos que su cuota oficial.
+    with psycopg.connect(migrated_wave8_db, autocommit=True) as conn:
+        conn.execute(
+            """
+            UPDATE public.reactivos SET estado = 'cuarentena'
+            WHERE id IN (
+                SELECT r.id FROM public.reactivos r
+                INNER JOIN public.temas t ON t.id = r.tema_id
+                WHERE r.examen_referencia_id = %s AND t.materia_id = %s AND r.estado = 'publicado'
+                ORDER BY r.slug LIMIT 3
+            )
+            """,
+            (EXAMEN_UAM_CAD, materia_corta),
+        )
+    try:
+        headers = _aspirante_con_entrevista(wave8_client, migrated_wave8_db)
+        sim = _iniciar_uam(wave8_client, headers)
+    finally:
+        with psycopg.connect(migrated_wave8_db, autocommit=True) as conn:
+            conn.execute(
+                """
+                UPDATE public.reactivos SET estado = 'publicado'
+                WHERE examen_referencia_id = %s AND estado = 'cuarentena'
+                """,
+                (EXAMEN_UAM_CAD,),
+            )
+
+    por_materia: dict[str, int] = {}
+    for r in sim["reactivos"]:
+        por_materia[r["materia_id"]] = por_materia.get(r["materia_id"], 0) + 1
+        assert len(r["opciones"]) == sim["num_incisos"]
+    for materia_id, cuota in cuotas.items():
+        esperado = cuota - 3 if materia_id == materia_corta else cuota
+        assert por_materia.get(materia_id, 0) == esperado, materia_id
+    assert sim["total_reactivos"] == sum(cuotas.values()) - 3
+    assert sim["advertencias"], "Debe avisar que la distribución oficial quedó incompleta"

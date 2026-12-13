@@ -190,6 +190,7 @@ class PostgresPatronesOpsMixin:
                 )
 
     def get_patrones_y_reajustes(self, aspirante_id: UUID) -> PatronesYReajustesResponse:
+        self.cerrar_simulacros_vencidos(aspirante_id)  # type: ignore[attr-defined]
         with self._pool.connection() as conn:
             with conn.cursor() as cur:
                 self._sincronizar_patrones_in_tx(cur, aspirante_id)

@@ -9,6 +9,9 @@ class ResultadoPonderacion:
     puntaje_examen: float
     puntaje_final: float
     cumple_promedio_minimo: bool
+    # False cuando la regla pide promedio de bachillerato y el Aspirante no lo dio:
+    # entonces se muestra solo el puntaje del examen, sin ponderar.
+    ponderacion_aplicada: bool = True
 
 
 def calcular_puntaje_ponderado(
@@ -41,8 +44,9 @@ def calcular_puntaje_ponderado(
         if promedio_bachillerato is None:
             return ResultadoPonderacion(
                 puntaje_examen=round(puntaje_examen, 2),
-                puntaje_final=round(puntaje_examen * peso_examen, 2),
+                puntaje_final=round(puntaje_examen, 2),
                 cumple_promedio_minimo=False,
+                ponderacion_aplicada=False,
             )
 
         cumple = promedio_bachillerato >= promedio_minimo

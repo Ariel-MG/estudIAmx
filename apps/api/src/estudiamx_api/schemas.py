@@ -719,6 +719,8 @@ class IniciarSimulacroResponse(BaseModel):
     expira_at: datetime
     reactivos: list[ReactivoSimulacroOut]
     frescura_resumen: FrescuraResumenOut
+    # Avisos cuando el banco no alcanza la distribución oficial de alguna Materia.
+    advertencias: list[str] = Field(default_factory=list)
 
 
 class PausaEmergenciaInput(BaseModel):

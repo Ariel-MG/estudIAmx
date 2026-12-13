@@ -104,6 +104,7 @@ from estudiamx_api.schemas import (
     SolicitudHiloMaia,
     SolicitudHiloMaterial,
 )
+from estudiamx_api.simulacros_ops import SimulacroCerrado
 
 
 def create_app(
@@ -781,7 +782,10 @@ def create_app(
         claims: Annotated[AuthenticatedClaims, Depends(get_whitelisted_claims)],
         repo: Annotated[AspiranteRepository, Depends(get_repository)],
     ) -> ProgresoSimulacroResponse:
-        res = repo.guardar_progreso_simulacro(claims.sub, simulacro_id, payload)
+        try:
+            res = repo.guardar_progreso_simulacro(claims.sub, simulacro_id, payload)
+        except SimulacroCerrado as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
         if res is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

@@ -70,6 +70,9 @@ class PostgresErroresOpsMixin:
         razon: str | None = None,
         estado: str | None = None,
     ) -> CuadernoErroresResponse:
+        # Un Simulacro abandonado tras su tiempo oficial se corta aquí para que sus
+        # errores aparezcan en el Cuaderno aunque el Aspirante nunca lo haya enviado.
+        self.cerrar_simulacros_vencidos(aspirante_id)  # type: ignore[attr-defined]
         now_utc = datetime.now(tz=UTC)
         with self._pool.connection() as conn, conn.cursor() as cur:
             cur.execute(

@@ -6,15 +6,18 @@ set -euo pipefail
 # 2) API: ruff check + pytest.
 # 3) Web: tsc -b && vite build + vitest run.
 # 4) Migraciones SQL: scripts/test_migrations.sh (opcional con --skip-migrations).
+# Con --web-only ejecuta solo la revisión .env y Web (build + vitest) con Node 24.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKIP_MIGRATIONS=0
+WEB_ONLY=0
 
 for arg in "$@"; do
   case "$arg" in
     --skip-migrations) SKIP_MIGRATIONS=1 ;;
+    --web-only) WEB_ONLY=1 ;;
     *)
-      echo "Uso: $0 [--skip-migrations]" >&2
+      echo "Uso: $0 [--skip-migrations] [--web-only]" >&2
       exit 2
       ;;
   esac
@@ -29,16 +32,20 @@ if [[ -n "$tracked_envs" ]]; then
 fi
 echo "OK: sin archivos .env con secretos en git."
 
-echo "==> 2/4 API (ruff + pytest)"
-API_DIR="$ROOT_DIR/apps/api"
-if [[ -x "$API_DIR/.venv/bin/ruff" && -x "$API_DIR/.venv/bin/pytest" ]]; then
-  RUFF_BIN="$API_DIR/.venv/bin/ruff"
-  PYTEST_BIN="$API_DIR/.venv/bin/pytest"
+if [[ "$WEB_ONLY" -eq 0 ]]; then
+  echo "==> 2/4 API (ruff + pytest)"
+  API_DIR="$ROOT_DIR/apps/api"
+  if [[ -x "$API_DIR/.venv/bin/ruff" && -x "$API_DIR/.venv/bin/pytest" ]]; then
+    RUFF_BIN="$API_DIR/.venv/bin/ruff"
+    PYTEST_BIN="$API_DIR/.venv/bin/pytest"
+  else
+    RUFF_BIN="ruff"
+    PYTEST_BIN="pytest"
+  fi
+  (cd "$API_DIR" && "$RUFF_BIN" check src tests && "$PYTEST_BIN")
 else
-  RUFF_BIN="ruff"
-  PYTEST_BIN="pytest"
+  echo "==> 2/4 API omitido (--web-only)"
 fi
-(cd "$API_DIR" && "$RUFF_BIN" check src tests && "$PYTEST_BIN")
 
 echo "==> 3/4 Web (build + vitest)"
 if [[ -d "$HOME/.local/opt/node24/bin" ]]; then
@@ -46,11 +53,11 @@ if [[ -d "$HOME/.local/opt/node24/bin" ]]; then
 fi
 (cd "$ROOT_DIR/apps/web" && npm run build && npm test)
 
-if [[ "$SKIP_MIGRATIONS" -eq 0 ]]; then
+if [[ "$WEB_ONLY" -eq 0 && "$SKIP_MIGRATIONS" -eq 0 ]]; then
   echo "==> 4/4 Migraciones SQL (aditivas, RLS y search_path)"
   bash "$ROOT_DIR/scripts/test_migrations.sh"
 else
-  echo "==> 4/4 Migraciones SQL omitidas (--skip-migrations)"
+  echo "==> 4/4 Migraciones SQL omitidas"
 fi
 
 echo "OK: todos los checks pasaron."

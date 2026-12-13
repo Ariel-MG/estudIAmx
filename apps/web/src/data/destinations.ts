@@ -13,6 +13,7 @@ export interface MasterItem {
 export interface DestinationConfig {
   id: DestinationId;
   label: string;
+  shortLabel: string;
   heading: string;
   description: string;
   items: MasterItem[];
@@ -22,6 +23,7 @@ export const DESTINATIONS: DestinationConfig[] = [
   {
     id: 'plan',
     label: 'Plan de estudio',
+    shortLabel: 'Plan',
     heading: 'Plan de estudio',
     description: 'Calendario semanal y bloques de estudio organizados por prioridad y fase.',
     items: [
@@ -62,6 +64,7 @@ export const DESTINATIONS: DestinationConfig[] = [
   {
     id: 'practica',
     label: 'Práctica',
+    shortLabel: 'Práctica',
     heading: 'Práctica',
     description: 'Sesiones focalizadas de Reactivos por Materia y Tema canónico.',
     items: [
@@ -105,6 +108,7 @@ export const DESTINATIONS: DestinationConfig[] = [
   {
     id: 'errores',
     label: 'Cuaderno de errores',
+    shortLabel: 'Errores',
     heading: 'Cuaderno de errores',
     description: 'Entradas de error pendientes y Patrones de fallo detectados.',
     items: [
@@ -125,6 +129,7 @@ export const DESTINATIONS: DestinationConfig[] = [
   {
     id: 'material',
     label: 'Material personal',
+    shortLabel: 'Material',
     heading: 'Material personal',
     description: 'Documentos PDF privados aislados en tu espacio de estudio.',
     items: [

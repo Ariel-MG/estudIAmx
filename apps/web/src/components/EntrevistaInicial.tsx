@@ -17,6 +17,7 @@ import {
 } from '../types/entrevista';
 import { MaiaHilo } from './MaiaHilo';
 import { Icon } from './Icon';
+import { TouchStepper } from './TouchStepper';
 import { contextoEntrevistaCierre } from '../services/maiaContextos';
 
 interface EntrevistaInicialProps {
@@ -42,6 +43,78 @@ const DIAS_SEMANA = [
 const DEFAULT_VENTANA_INICIO = '2027-06-01';
 const DEFAULT_VENTANA_FIN = '2027-07-15';
 const DEFAULT_FECHA_ESTIMADA = '2027-06-15';
+const MAX_BLOQUES_CORTOS = 6;
+const MAX_BLOQUES_LARGOS = 4;
+const BLOQUE_PRACTICO_MIN = 40;
+const MAX_CUOTA_PRACTICA_MIN = 1200;
+
+interface WeeklyPreset {
+  id: 'ligero' | 'estandar' | 'intensivo';
+  label: string;
+  cortasLunVie: number;
+  largasLunVie: number;
+  cortasSabDom: number;
+  largasSabDom: number;
+}
+
+const PRESETS_SEMANA: readonly WeeklyPreset[] = [
+  {
+    id: 'ligero',
+    label: 'Ligero ~4 h/sem',
+    cortasLunVie: 1,
+    largasLunVie: 0,
+    cortasSabDom: 0,
+    largasSabDom: 1,
+  },
+  {
+    id: 'estandar',
+    label: 'Estándar ~7 h/sem',
+    cortasLunVie: 2,
+    largasLunVie: 0,
+    cortasSabDom: 1,
+    largasSabDom: 1,
+  },
+  {
+    id: 'intensivo',
+    label: 'Intensivo ~11 h/sem',
+    cortasLunVie: 1,
+    largasLunVie: 1,
+    cortasSabDom: 0,
+    largasSabDom: 2,
+  },
+];
+
+function applyPresetDisponibilidad(
+  current: DisponibilidadRanura[],
+  preset: WeeklyPreset,
+): DisponibilidadRanura[] {
+  const byKey = new Map(current.map((d) => [`${d.dia_semana}:${d.tipo_ranura}`, d]));
+  const result: DisponibilidadRanura[] = [];
+  for (let dia = 0; dia < 7; dia += 1) {
+    const isWeekend = dia >= 5;
+    const corta = byKey.get(`${dia}:corta`);
+    result.push({
+      dia_semana: dia,
+      tipo_ranura: 'corta',
+      duracion_minutos: corta?.duracion_minutos ?? 25,
+      cantidad_ranuras: isWeekend ? preset.cortasSabDom : preset.cortasLunVie,
+    });
+    const larga = byKey.get(`${dia}:larga`);
+    result.push({
+      dia_semana: dia,
+      tipo_ranura: 'larga',
+      duracion_minutos: larga?.duracion_minutos ?? 60,
+      cantidad_ranuras: isWeekend ? preset.largasSabDom : preset.largasLunVie,
+    });
+  }
+  return result;
+}
+
+function formatHorasSemanales(totalMinutos: number): string {
+  if (totalMinutos === 0) return '0 h/sem';
+  if (totalMinutos % 60 === 0) return `${totalMinutos / 60} h/sem`;
+  return `~${(totalMinutos / 60).toFixed(1)} h/sem`;
+}
 
 function buildDefaultDisponibilidad(existing: DisponibilidadRanura[]): DisponibilidadRanura[] {
   const byKey = new Map(existing.map((d) => [`${d.dia_semana}:${d.tipo_ranura}`, d]));
@@ -83,10 +156,12 @@ export function EntrevistaInicial({
   const [instituciones, setInstituciones] = useState<InstitucionCatalogo[]>([]);
   const [selectedInstId, setSelectedInstId] = useState('');
   const [areas, setAreas] = useState<AreaCatalogo[]>([]);
+  const [loadingAreas, setLoadingAreas] = useState(false);
   const [selectedAreaId, setSelectedAreaId] = useState('');
   const [carreras, setCarreras] = useState<CarreraCatalogo[]>([]);
+  const [loadingCarreras, setLoadingCarreras] = useState(false);
   const [selectedCarreraId, setSelectedCarreraId] = useState('');
-  const [selectedPrioridad, setSelectedPrioridad] = useState<PrioridadObjetivo>('principal');
+  const [addingObjetivo, setAddingObjetivo] = useState(false);
 
   const [objetivos, setObjetivos] = useState<ObjetivoAdmisionItem[]>([]);
   const [tienePracticos, setTienePracticos] = useState(false);
@@ -102,13 +177,22 @@ export function EntrevistaInicial({
   const [contextoAbierto, setContextoAbierto] = useState<string>('');
 
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const initialPracticosRef = useRef(false);
+  const initialCarrerasRef = useRef<Set<string>>(new Set());
+  const practicosByCarreraRef = useRef<Record<string, boolean>>({});
   const instId = useId();
   const areaId = useId();
   const carreraId = useId();
-  const prioridadId = useId();
-  const cuotaId = useId();
   const promedioId = useId();
   const contextoId = useId();
+
+  const resetCascadeSelections = useCallback(() => {
+    setSelectedInstId('');
+    setAreas([]);
+    setSelectedAreaId('');
+    setCarreras([]);
+    setSelectedCarreraId('');
+  }, []);
 
   const loadInitial = useCallback(async () => {
     setLoading(true);
@@ -120,15 +204,20 @@ export function EntrevistaInicial({
         apiClient.getMateriasTaxonomia(accessToken),
       ]);
       setInstituciones(instList);
-      if (instList.length > 0) {
-        setSelectedInstId(instList[0].id);
-      }
+      resetCascadeSelections();
       setMaterias(matList);
 
+      initialPracticosRef.current = entrevista.tiene_componentes_practicos;
+      initialCarrerasRef.current = new Set(entrevista.objetivos.map((o) => o.carrera_id));
+      practicosByCarreraRef.current = {};
       setObjetivos(entrevista.objetivos);
       setTienePracticos(entrevista.tiene_componentes_practicos);
       setCuotaPracticaMin(
-        entrevista.cuota_practica_semanal_min > 0 ? entrevista.cuota_practica_semanal_min : 120,
+        entrevista.cuota_practica_semanal_min > 0
+          ? entrevista.cuota_practica_semanal_min
+          : entrevista.tiene_componentes_practicos
+            ? 0
+            : 120,
       );
       setDisponibilidad(buildDefaultDisponibilidad(entrevista.disponibilidad));
       setPromedioStr(
@@ -149,39 +238,74 @@ export function EntrevistaInicial({
     } finally {
       setLoading(false);
     }
-  }, [accessToken, apiClient]);
+  }, [accessToken, apiClient, resetCascadeSelections]);
 
   useEffect(() => {
     void loadInitial();
   }, [loadInitial]);
 
   useEffect(() => {
-    if (!selectedInstId) return;
+    if (!selectedInstId) {
+      setAreas([]);
+      setSelectedAreaId('');
+      setCarreras([]);
+      setSelectedCarreraId('');
+      setLoadingAreas(false);
+      return;
+    }
     let cancelled = false;
-    void apiClient.getAreas(accessToken, selectedInstId).then((list) => {
-      if (cancelled) return;
-      setAreas(list);
-      setSelectedAreaId(list[0]?.id ?? '');
-    });
+    setLoadingAreas(true);
+    setAreas([]);
+    setSelectedAreaId('');
+    setCarreras([]);
+    setSelectedCarreraId('');
+    void apiClient
+      .getAreas(accessToken, selectedInstId)
+      .then((list) => {
+        if (cancelled) return;
+        setAreas(list);
+        setSelectedAreaId('');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAreas(false);
+      });
     return () => {
       cancelled = true;
     };
   }, [accessToken, apiClient, selectedInstId]);
 
   useEffect(() => {
-    if (!selectedAreaId) return;
+    if (!selectedAreaId) {
+      setCarreras([]);
+      setSelectedCarreraId('');
+      setLoadingCarreras(false);
+      return;
+    }
     let cancelled = false;
-    void apiClient.getCarreras(accessToken, selectedAreaId).then((list) => {
-      if (cancelled) return;
-      setCarreras(list);
-      setSelectedCarreraId(list[0]?.id ?? '');
-    });
+    setLoadingCarreras(true);
+    setCarreras([]);
+    setSelectedCarreraId('');
+    void apiClient
+      .getCarreras(accessToken, selectedAreaId)
+      .then((list) => {
+        if (cancelled) return;
+        setCarreras(list);
+        setSelectedCarreraId('');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCarreras(false);
+      });
     return () => {
       cancelled = true;
     };
   }, [accessToken, apiClient, selectedAreaId]);
 
-  const goToStep = useCallback((nextStep: 1 | 2 | 3) => {
+  const activeObjetivosCount = useMemo(
+    () => objetivos.filter((o) => o.estado === 'activo').length,
+    [objetivos],
+  );
+
+  const commitStep = useCallback((nextStep: 1 | 2 | 3) => {
     setError(null);
     setStep(nextStep);
     queueMicrotask(() => {
@@ -189,42 +313,92 @@ export function EntrevistaInicial({
     });
   }, []);
 
-  async function handleAddObjetivo() {
-    if (!selectedCarreraId) return;
+  const goToStep = useCallback(
+    (nextStep: 1 | 2 | 3) => {
+      if (nextStep > 1 && activeObjetivosCount === 0) {
+        setError('Agrega al menos un Objetivo de admisión activo para continuar.');
+        return;
+      }
+      commitStep(nextStep);
+    },
+    [activeObjetivosCount, commitStep],
+  );
+
+  const recalcTienePracticos = useCallback((nextObjetivos: ObjetivoAdmisionItem[]) => {
+    if (nextObjetivos.length === 0) {
+      setTienePracticos(false);
+      return;
+    }
+    const knownPracticos = nextObjetivos.some(
+      (o) => practicosByCarreraRef.current[o.carrera_id] === true,
+    );
+    if (knownPracticos) {
+      setTienePracticos(true);
+      return;
+    }
+    const hasInitialUntracked =
+      initialPracticosRef.current &&
+      nextObjetivos.some(
+        (o) =>
+          initialCarrerasRef.current.has(o.carrera_id) &&
+          practicosByCarreraRef.current[o.carrera_id] === undefined,
+      );
+    setTienePracticos(hasInitialUntracked);
+  }, []);
+
+  async function addSelectedCarreraAsObjetivo(): Promise<boolean> {
+    if (!selectedCarreraId) return false;
     if (objetivos.some((o) => o.carrera_id === selectedCarreraId)) {
       setError('Esa Carrera ya está agregada en tus Objetivos de admisión.');
-      return;
+      return false;
     }
 
     const inst = instituciones.find((i) => i.id === selectedInstId);
     const area = areas.find((a) => a.id === selectedAreaId);
     const carrera = carreras.find((c) => c.id === selectedCarreraId);
-    if (!carrera) return;
+    if (!carrera) return false;
 
     setError(null);
+    setAddingObjetivo(true);
     try {
-      const detalle = await apiClient.getExamenDetalle(accessToken, carrera.id);
-      if (detalle.componentes_practicos.length > 0) {
-        setTienePracticos(true);
+      try {
+        const detalle = await apiClient.getExamenDetalle(accessToken, carrera.id);
+        const hasPracticos = detalle.componentes_practicos.length > 0;
+        practicosByCarreraRef.current[carrera.id] = hasPracticos;
+        if (hasPracticos) {
+          setTienePracticos(true);
+        }
+      } catch {
+        // Non-blocking if detail lookup fails
       }
-    } catch {
-      // Non-blocking if detail lookup fails
-    }
 
-    setObjetivos((prev) => [
-      ...prev,
-      {
-        carrera_id: carrera.id,
-        carrera_nombre: carrera.nombre,
-        institucion_nombre: inst?.nombre_corto ?? inst?.nombre ?? '',
-        area_nombre: area?.nombre ?? '',
-        prioridad: selectedPrioridad,
-        estado: 'activo',
-        ventana_inicio: DEFAULT_VENTANA_INICIO,
-        ventana_fin: DEFAULT_VENTANA_FIN,
-        fecha_examen_estimada: DEFAULT_FECHA_ESTIMADA,
-      },
-    ]);
+      setObjetivos((prev) => {
+        const hasActive = prev.some((o) => o.estado === 'activo');
+        const nextPrioridad: PrioridadObjetivo = hasActive ? 'secundario' : 'principal';
+        return [
+          ...prev,
+          {
+            carrera_id: carrera.id,
+            carrera_nombre: carrera.nombre,
+            institucion_nombre: inst?.nombre_corto ?? inst?.nombre ?? '',
+            area_nombre: area?.nombre ?? '',
+            prioridad: nextPrioridad,
+            estado: 'activo',
+            ventana_inicio: DEFAULT_VENTANA_INICIO,
+            ventana_fin: DEFAULT_VENTANA_FIN,
+            fecha_examen_estimada: DEFAULT_FECHA_ESTIMADA,
+          },
+        ];
+      });
+      resetCascadeSelections();
+      return true;
+    } finally {
+      setAddingObjetivo(false);
+    }
+  }
+
+  async function handleAddObjetivo() {
+    await addSelectedCarreraAsObjetivo();
   }
 
   function handleUpdateObjetivo(
@@ -237,25 +411,87 @@ export function EntrevistaInicial({
   }
 
   function handleRemoveObjetivo(carreraIdTarget: string) {
-    setObjetivos((prev) => prev.filter((o) => o.carrera_id !== carreraIdTarget));
+    setObjetivos((prev) => {
+      const next = prev.filter((o) => o.carrera_id !== carreraIdTarget);
+      recalcTienePracticos(next);
+      return next;
+    });
   }
 
-  function handleUpdateRanura(
-    dia: number,
-    tipo: 'corta' | 'larga',
-    field: 'duracion_minutos' | 'cantidad_ranuras',
-    value: number,
-  ) {
+  function handleStepCuotaPractica(delta: -1 | 1) {
+    setCuotaPracticaMin((prev) => {
+      if (prev % BLOQUE_PRACTICO_MIN !== 0) {
+        const snapped =
+          delta > 0
+            ? Math.ceil(prev / BLOQUE_PRACTICO_MIN) * BLOQUE_PRACTICO_MIN
+            : Math.floor(prev / BLOQUE_PRACTICO_MIN) * BLOQUE_PRACTICO_MIN;
+        return Math.min(MAX_CUOTA_PRACTICA_MIN, Math.max(0, snapped));
+      }
+      return Math.min(MAX_CUOTA_PRACTICA_MIN, Math.max(0, prev + delta * BLOQUE_PRACTICO_MIN));
+    });
+  }
+
+  function handleStepRanura(dia: number, tipo: 'corta' | 'larga', delta: -1 | 1) {
+    const max = tipo === 'corta' ? MAX_BLOQUES_CORTOS : MAX_BLOQUES_LARGOS;
     setDisponibilidad((prev) =>
-      prev.map((r) =>
-        r.dia_semana === dia && r.tipo_ranura === tipo ? { ...r, [field]: value } : r,
-      ),
+      prev.map((r) => {
+        if (r.dia_semana !== dia || r.tipo_ranura !== tipo) return r;
+        const next = Math.min(max, Math.max(0, r.cantidad_ranuras + delta));
+        return { ...r, cantidad_ranuras: next };
+      }),
     );
   }
 
-  function handleNextFromStep1() {
-    const activeCount = objetivos.filter((o) => o.estado === 'activo').length;
-    if (activeCount === 0) {
+  const activePresetId = useMemo(() => {
+    for (const preset of PRESETS_SEMANA) {
+      let matches = true;
+      for (let dia = 0; dia < 7; dia += 1) {
+        const isWeekend = dia >= 5;
+        const corta = disponibilidad.find((r) => r.dia_semana === dia && r.tipo_ranura === 'corta');
+        const larga = disponibilidad.find((r) => r.dia_semana === dia && r.tipo_ranura === 'larga');
+        const expectedCorta = isWeekend ? preset.cortasSabDom : preset.cortasLunVie;
+        const expectedLarga = isWeekend ? preset.largasSabDom : preset.largasLunVie;
+        if (
+          (corta?.cantidad_ranuras ?? 0) !== expectedCorta ||
+          (larga?.cantidad_ranuras ?? 0) !== expectedLarga
+        ) {
+          matches = false;
+          break;
+        }
+      }
+      if (matches) return preset.id;
+    }
+    return null;
+  }, [disponibilidad]);
+
+  const weeklySummary = useMemo(() => {
+    let totalCortas = 0;
+    let totalLargas = 0;
+    let totalMinutos = 0;
+    for (const r of disponibilidad) {
+      if (r.tipo_ranura === 'corta') {
+        totalCortas += r.cantidad_ranuras;
+      } else {
+        totalLargas += r.cantidad_ranuras;
+      }
+      totalMinutos += r.cantidad_ranuras * r.duracion_minutos;
+    }
+    return {
+      totalCortas,
+      totalLargas,
+      totalBloques: totalCortas + totalLargas,
+      totalMinutos,
+      horasLabel: formatHorasSemanales(totalMinutos),
+    };
+  }, [disponibilidad]);
+
+  async function handleNextFromStep1() {
+    if (objetivos.length === 0 && selectedCarreraId) {
+      const added = await addSelectedCarreraAsObjetivo();
+      if (added) commitStep(2);
+      return;
+    }
+    if (activeObjetivosCount === 0) {
       setError('Agrega al menos un Objetivo de admisión activo para continuar.');
       return;
     }
@@ -267,8 +503,7 @@ export function EntrevistaInicial({
     setError(null);
     setSavedNotice(null);
 
-    const activeCount = objetivos.filter((o) => o.estado === 'activo').length;
-    if (activeCount === 0) {
+    if (activeObjetivosCount === 0) {
       setError('Agrega al menos un Objetivo de admisión activo.');
       return;
     }
@@ -371,6 +606,7 @@ export function EntrevistaInicial({
                     value={selectedInstId}
                     onChange={(e) => setSelectedInstId(e.target.value)}
                   >
+                    <option value="">Elige institución</option>
                     {instituciones.map((inst) => (
                       <option key={inst.id} value={inst.id}>
                         {inst.nombre_corto} — {inst.nombre}
@@ -384,8 +620,10 @@ export function EntrevistaInicial({
                   <select
                     id={areaId}
                     value={selectedAreaId}
+                    disabled={!selectedInstId || loadingAreas}
                     onChange={(e) => setSelectedAreaId(e.target.value)}
                   >
+                    <option value="">Elige área</option>
                     {areas.map((area) => (
                       <option key={area.id} value={area.id}>
                         {area.nombre}
@@ -399,8 +637,10 @@ export function EntrevistaInicial({
                   <select
                     id={carreraId}
                     value={selectedCarreraId}
+                    disabled={!selectedAreaId || loadingCarreras}
                     onChange={(e) => setSelectedCarreraId(e.target.value)}
                   >
+                    <option value="">Elige carrera</option>
                     {carreras.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.nombre}
@@ -411,19 +651,16 @@ export function EntrevistaInicial({
               </div>
 
               <div className="detail-topbar">
-                <div className="form-field" style={{ marginBottom: 0, minWidth: 180 }}>
-                  <label htmlFor={prioridadId}>Prioridad</label>
-                  <select
-                    id={prioridadId}
-                    value={selectedPrioridad}
-                    onChange={(e) => setSelectedPrioridad(e.target.value as PrioridadObjetivo)}
-                  >
-                    <option value="principal">Principal (~75%)</option>
-                    <option value="secundario">Secundario (~25%)</option>
-                  </select>
-                </div>
+                <span className="caption">
+                  El primer objetivo se marca como Principal y los siguientes como Secundario (editables).
+                </span>
 
-                <button type="button" className="btn" onClick={() => void handleAddObjetivo()}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!selectedCarreraId || addingObjetivo}
+                  onClick={() => void handleAddObjetivo()}
+                >
                   Agregar objetivo
                 </button>
               </div>
@@ -445,12 +682,22 @@ export function EntrevistaInicial({
                           onClick={() => handleRemoveObjetivo(obj.carrera_id)}
                         >
                           Quitar
+                          <span className="visually-hidden">
+                            {' '}
+                            {obj.carrera_nombre ?? obj.carrera_id}
+                          </span>
                         </button>
                       </div>
 
                       <div className="selector-grid">
                         <div className="form-field">
-                          <label htmlFor={`prio-${obj.carrera_id}`}>Prioridad</label>
+                          <label htmlFor={`prio-${obj.carrera_id}`}>
+                            Prioridad
+                            <span className="visually-hidden">
+                              {' '}
+                              para {obj.carrera_nombre ?? obj.carrera_id}
+                            </span>
+                          </label>
                           <select
                             id={`prio-${obj.carrera_id}`}
                             value={obj.prioridad}
@@ -466,7 +713,13 @@ export function EntrevistaInicial({
                         </div>
 
                         <div className="form-field">
-                          <label htmlFor={`fecha-${obj.carrera_id}`}>Fecha estimada</label>
+                          <label htmlFor={`fecha-${obj.carrera_id}`}>
+                            Fecha estimada
+                            <span className="visually-hidden">
+                              {' '}
+                              para {obj.carrera_nombre ?? obj.carrera_id}
+                            </span>
+                          </label>
                           <input
                             id={`fecha-${obj.carrera_id}`}
                             type="date"
@@ -486,7 +739,12 @@ export function EntrevistaInicial({
 
               <div className="detail-topbar">
                 <span />
-                <button type="button" className="btn primary" onClick={handleNextFromStep1}>
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={addingObjetivo}
+                  onClick={() => void handleNextFromStep1()}
+                >
                   Continuar a disponibilidad
                 </button>
               </div>
@@ -499,79 +757,101 @@ export function EntrevistaInicial({
                 Paso 2 · Disponibilidad semanal
               </h2>
               <p className="small muted">
-                Diferencia tus huecos cortos (~20–30 min) y bloques largos (45–90 min).
+                Elige un ritmo sugerido o ajusta con los botones diarios tus huecos cortos (25 min) y bloques largos (60 min).
               </p>
+
+              <div className="preset-row" role="group" aria-label="Ritmo semanal sugerido">
+                {PRESETS_SEMANA.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className="btn preset-btn"
+                    aria-pressed={activePresetId === preset.id}
+                    onClick={() =>
+                      setDisponibilidad((prev) => applyPresetDisponibilidad(prev, preset))
+                    }
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="availability-summary">
+                <span className="tabular-num">
+                  <strong>Resumen semanal:</strong> {weeklySummary.totalBloques}{' '}
+                  {weeklySummary.totalBloques === 1 ? 'bloque' : 'bloques'} ·{' '}
+                  {weeklySummary.horasLabel}
+                </span>
+                <span className="caption tabular-num">
+                  {weeklySummary.totalCortas} de 25 min · {weeklySummary.totalLargas} de 60 min ·{' '}
+                  {weeklySummary.totalMinutos} min/sem
+                </span>
+              </div>
 
               <div className="availability-list">
                 {DIAS_SEMANA.map((diaNombre, idx) => {
-                  const corta = disponibilidad.find(
-                    (r) => r.dia_semana === idx && r.tipo_ranura === 'corta',
-                  );
-                  const larga = disponibilidad.find(
-                    (r) => r.dia_semana === idx && r.tipo_ranura === 'larga',
-                  );
+                  const cortasVal =
+                    disponibilidad.find((r) => r.dia_semana === idx && r.tipo_ranura === 'corta')
+                      ?.cantidad_ranuras ?? 0;
+                  const largasVal =
+                    disponibilidad.find((r) => r.dia_semana === idx && r.tipo_ranura === 'larga')
+                      ?.cantidad_ranuras ?? 0;
                   return (
-                    <div key={diaNombre} className="practical-item">
+                    <div key={diaNombre} className="availability-day">
                       <strong>{diaNombre}</strong>
-                      <div className="selector-grid">
-                        <div className="form-field">
-                          <label htmlFor={`corta-cant-${idx}`}>Huecos cortos (25 min)</label>
-                          <input
-                            id={`corta-cant-${idx}`}
-                            type="number"
-                            min={0}
-                            max={6}
-                            value={corta?.cantidad_ranuras ?? 0}
-                            onChange={(e) =>
-                              handleUpdateRanura(
-                                idx,
-                                'corta',
-                                'cantidad_ranuras',
-                                Number(e.target.value),
-                              )
-                            }
-                          />
-                        </div>
-                        <div className="form-field">
-                          <label htmlFor={`larga-cant-${idx}`}>Bloques largos (60 min)</label>
-                          <input
-                            id={`larga-cant-${idx}`}
-                            type="number"
-                            min={0}
-                            max={4}
-                            value={larga?.cantidad_ranuras ?? 0}
-                            onChange={(e) =>
-                              handleUpdateRanura(
-                                idx,
-                                'larga',
-                                'cantidad_ranuras',
-                                Number(e.target.value),
-                              )
-                            }
-                          />
-                        </div>
+                      <div className="stepper-grid">
+                        <TouchStepper
+                          label="Huecos cortos (25 min)"
+                          value={cortasVal}
+                          min={0}
+                          max={MAX_BLOQUES_CORTOS}
+                          decrementLabel={`Quitar bloque de 25 min en ${diaNombre}`}
+                          incrementLabel={`Agregar bloque de 25 min en ${diaNombre}`}
+                          onDecrement={() => handleStepRanura(idx, 'corta', -1)}
+                          onIncrement={() => handleStepRanura(idx, 'corta', 1)}
+                        />
+                        <TouchStepper
+                          label="Bloques largos (60 min)"
+                          value={largasVal}
+                          min={0}
+                          max={MAX_BLOQUES_LARGOS}
+                          decrementLabel={`Quitar bloque de 60 min en ${diaNombre}`}
+                          incrementLabel={`Agregar bloque de 60 min en ${diaNombre}`}
+                          onDecrement={() => handleStepRanura(idx, 'larga', -1)}
+                          onIncrement={() => handleStepRanura(idx, 'larga', 1)}
+                        />
                       </div>
                     </div>
                   );
                 })}
               </div>
 
-              {tienePracticos && (
-                <div className="form-field">
-                  <label htmlFor={cuotaId}>
-                    Cuota semanal prioritaria para Componentes prácticos (min)
-                  </label>
-                  <input
-                    id={cuotaId}
-                    type="number"
-                    min={0}
-                    max={1200}
-                    step={10}
-                    value={cuotaPracticaMin}
-                    onChange={(e) => setCuotaPracticaMin(Number(e.target.value))}
-                  />
-                </div>
-              )}
+              {tienePracticos && (() => {
+                const esMultiplo40 = cuotaPracticaMin % BLOQUE_PRACTICO_MIN === 0;
+                const bloquesExactos = cuotaPracticaMin / BLOQUE_PRACTICO_MIN;
+                const practicoDisplay = esMultiplo40
+                  ? `${bloquesExactos} ${bloquesExactos === 1 ? 'bloque' : 'bloques'} · ${cuotaPracticaMin} min/sem`
+                  : `${cuotaPracticaMin} min/sem (valor previo)`;
+                const practicoNote = esMultiplo40
+                  ? 'Tiempo protegido en bloques de 40 min/semana.'
+                  : 'Se conserva exacto si no lo ajustas; al ajustar con − o + se alinea a bloques de 40 min/semana.';
+                return (
+                  <div className="practical-quota-card">
+                    <TouchStepper
+                      label="Cuota semanal prioritaria para Componentes prácticos (bloques de 40 min/semana)"
+                      value={cuotaPracticaMin}
+                      min={0}
+                      max={MAX_CUOTA_PRACTICA_MIN}
+                      displayValue={practicoDisplay}
+                      decrementLabel="Quitar bloque práctico de 40 min/semana"
+                      incrementLabel="Agregar bloque práctico de 40 min/semana"
+                      onDecrement={() => handleStepCuotaPractica(-1)}
+                      onIncrement={() => handleStepCuotaPractica(1)}
+                      note={practicoNote}
+                    />
+                  </div>
+                );
+              })()}
 
               <div className="detail-topbar">
                 <button type="button" className="btn" onClick={() => goToStep(1)}>

@@ -29,6 +29,9 @@ function formatPonderacion(reglas: ReglasPonderacion): string {
   if (reglas.tipo === 'aciertos_directos') {
     return '100% aciertos del examen';
   }
+  if (reglas.tipo === 'etapas_eliminatorias') {
+    return 'Etapas eliminatorias';
+  }
   return reglas.tipo;
 }
 
@@ -55,7 +58,6 @@ export function CatalogoExplorer({ accessToken, apiClient }: CatalogoExplorerPro
   const tabExamenesRef = useRef<HTMLButtonElement>(null);
   const tabMateriasRef = useRef<HTMLButtonElement>(null);
 
-  const instSelectId = useId();
   const areaSelectId = useId();
   const carreraSelectId = useId();
   const examTabId = useId();
@@ -241,60 +243,55 @@ export function CatalogoExplorer({ accessToken, apiClient }: CatalogoExplorerPro
         </button>
       </div>
 
-      <div
-        role="tabpanel"
-        aria-labelledby={examTabId}
-        hidden={activeTab !== 'examenes'}
-      >
+      <div role="tabpanel" aria-labelledby={examTabId} hidden={activeTab !== 'examenes'}>
         {activeTab === 'examenes' && (
           <div className="detail-grid">
-            <div className="card selector-grid">
-              <div className="form-field">
-                <label htmlFor={instSelectId}>Institución</label>
-                <select
-                  id={instSelectId}
-                  value={selectedInstId}
-                  onChange={(e) => setSelectedInstId(e.target.value)}
-                  disabled={instituciones.length === 0}
-                >
-                  {instituciones.map((inst) => (
-                    <option key={inst.id} value={inst.id}>
-                      {inst.nombre_corto} — {inst.nombre}
-                    </option>
-                  ))}
-                </select>
+            <div className="catalog-banner">
+              <div className="catalog-inst-tabs" role="group" aria-label="Institución">
+                {instituciones.map((inst) => (
+                  <button
+                    key={inst.id}
+                    type="button"
+                    className={`catalog-inst-tab${selectedInstId === inst.id ? ' active' : ''}`}
+                    aria-pressed={selectedInstId === inst.id}
+                    onClick={() => setSelectedInstId(inst.id)}
+                  >
+                    {inst.nombre_corto}
+                  </button>
+                ))}
               </div>
+              <div className="catalog-selects">
+                <div className="form-field">
+                  <label htmlFor={areaSelectId}>Área / División</label>
+                  <select
+                    id={areaSelectId}
+                    value={selectedAreaId}
+                    onChange={(e) => setSelectedAreaId(e.target.value)}
+                    disabled={areas.length === 0}
+                  >
+                    {areas.map((area) => (
+                      <option key={area.id} value={area.id}>
+                        {area.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              <div className="form-field">
-                <label htmlFor={areaSelectId}>Área / División</label>
-                <select
-                  id={areaSelectId}
-                  value={selectedAreaId}
-                  onChange={(e) => setSelectedAreaId(e.target.value)}
-                  disabled={areas.length === 0}
-                >
-                  {areas.map((area) => (
-                    <option key={area.id} value={area.id}>
-                      {area.nombre}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-field">
-                <label htmlFor={carreraSelectId}>Carrera</label>
-                <select
-                  id={carreraSelectId}
-                  value={selectedCarreraId}
-                  onChange={(e) => setSelectedCarreraId(e.target.value)}
-                  disabled={carreras.length === 0}
-                >
-                  {carreras.map((carrera) => (
-                    <option key={carrera.id} value={carrera.id}>
-                      {carrera.nombre}
-                    </option>
-                  ))}
-                </select>
+                <div className="form-field">
+                  <label htmlFor={carreraSelectId}>Carrera</label>
+                  <select
+                    id={carreraSelectId}
+                    value={selectedCarreraId}
+                    onChange={(e) => setSelectedCarreraId(e.target.value)}
+                    disabled={carreras.length === 0}
+                  >
+                    {carreras.map((carrera) => (
+                      <option key={carrera.id} value={carrera.id}>
+                        {carrera.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
 
@@ -314,50 +311,37 @@ export function CatalogoExplorer({ accessToken, apiClient }: CatalogoExplorerPro
             )}
 
             {!loadingExam && !examError && examen && (
-              <div className="detail-grid">
-                <article className="card detail-grid">
+              <article className="catalog-sheet">
+                <div className="catalog-sheet-head">
                   <div>
                     <h3>{examen.nombre}</h3>
                     <p className="small muted">
                       {examen.institucion_nombre} · {examen.area_nombre} · {examen.carrera_nombre}
                     </p>
                   </div>
+                  <div className="catalog-chips tabular-num">
+                    <span className="catalog-chip">{examen.duracion_minutos} min</span>
+                    <span className="catalog-chip">
+                      <span>{examen.total_reactivos}</span> reactivos
+                    </span>
+                    <span className="catalog-chip">
+                      {examen.num_incisos} incisos (A–{String.fromCharCode(64 + examen.num_incisos)})
+                    </span>
+                    <span className="catalog-chip">
+                      {formatPonderacion(examen.reglas_ponderacion)}
+                    </span>
+                  </div>
+                </div>
 
-                  {selectedCarreraObj?.nota_admision && (
-                    <div className="notice-box info">
-                      {selectedCarreraObj.nota_admision}
-                    </div>
-                  )}
-
-                  <dl className="metrics-grid">
-                    <div className="metric-item">
-                      <dt className="caption">Duración oficial</dt>
-                      <dd className="metric-value">{examen.duracion_minutos} min</dd>
-                    </div>
-                    <div className="metric-item">
-                      <dt className="caption">Total de reactivos</dt>
-                      <dd className="metric-value">{examen.total_reactivos}</dd>
-                    </div>
-                    <div className="metric-item">
-                      <dt className="caption">Incisos por reactivo</dt>
-                      <dd className="metric-value">
-                        {examen.num_incisos} (A–{String.fromCharCode(64 + examen.num_incisos)})
-                      </dd>
-                    </div>
-                    <div className="metric-item">
-                      <dt className="caption">Ponderación</dt>
-                      <dd className="metric-value-sm">
-                        {formatPonderacion(examen.reglas_ponderacion)}
-                      </dd>
-                    </div>
-                  </dl>
-                </article>
+                {selectedCarreraObj?.nota_admision && (
+                  <div className="notice-box info">{selectedCarreraObj.nota_admision}</div>
+                )}
 
                 {examen.secciones_teoricas.map((seccion) => {
                   const captionId = `sec-caption-${seccion.id}`;
                   return (
-                    <article key={seccion.id} className="card detail-grid">
-                      <h3>{seccion.nombre}</h3>
+                    <div key={seccion.id} className="detail-grid">
+                      <h4>{seccion.nombre}</h4>
                       <div
                         tabIndex={0}
                         role="region"
@@ -379,27 +363,32 @@ export function CatalogoExplorer({ accessToken, apiClient }: CatalogoExplorerPro
                             {seccion.materias.map((mat) => (
                               <tr key={mat.materia_id}>
                                 <th scope="row">{mat.materia_nombre}</th>
-                                <td className="num-col">{mat.num_reactivos}</td>
-                                <td className="num-col">{mat.peso_porcentaje}%</td>
+                                <td className="num-col tabular-num">{mat.num_reactivos}</td>
+                                <td className="num-col tabular-num">{mat.peso_porcentaje}%</td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
                       </div>
-                    </article>
+                    </div>
                   );
                 })}
 
                 {examen.componentes_practicos.length > 0 && (
-                  <article className="card detail-grid">
-                    <h3>Componentes prácticos</h3>
-                    <ul className="practical-list">
+                  <div className="catalog-practical-box">
+                    <div className="catalog-practical-head">
+                      <h4>Componentes prácticos</h4>
+                      <span className="caption tabular-num">
+                        {examen.componentes_practicos.length} etapas
+                      </span>
+                    </div>
+                    <ul className="catalog-practical-list">
                       {examen.componentes_practicos.map((comp) => (
-                        <li key={comp.id} className="practical-item">
-                          <div className="detail-topbar">
+                        <li key={comp.id} className="catalog-practical-item">
+                          <div className="catalog-practical-item-top">
                             <strong>{comp.nombre}</strong>
                             <span
-                              className={`state-badge ${comp.obligatorio ? 'pending' : 'planned'}`}
+                              className={`catalog-practical-tag${comp.obligatorio ? '' : ' optional'}`}
                             >
                               {comp.obligatorio ? 'Obligatorio' : 'Opcional'}
                             </span>
@@ -408,19 +397,15 @@ export function CatalogoExplorer({ accessToken, apiClient }: CatalogoExplorerPro
                         </li>
                       ))}
                     </ul>
-                  </article>
+                  </div>
                 )}
-              </div>
+              </article>
             )}
           </div>
         )}
       </div>
 
-      <div
-        role="tabpanel"
-        aria-labelledby={materiasTabId}
-        hidden={activeTab !== 'materias'}
-      >
+      <div role="tabpanel" aria-labelledby={materiasTabId} hidden={activeTab !== 'materias'}>
         {activeTab === 'materias' && (
           <div className="detail-grid">
             {materiasError && (

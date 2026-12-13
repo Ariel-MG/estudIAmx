@@ -61,6 +61,7 @@ export function CuentaShell({
 
   const activeDest =
     DESTINATIONS.find((dest) => dest.id === activeDestId) ?? DESTINATIONS[0];
+  const hasMaster = activeDest.items.length > 1;
   const selectedItemId = selectedItemByDest[activeDest.id];
   const selectedItem =
     activeDest.items.find((item) => item.id === selectedItemId) ?? activeDest.items[0];
@@ -115,7 +116,7 @@ export function CuentaShell({
 
   return (
     <div
-      className={`shell-app${showMaster ? ' show-master' : ''}${inFocusMode ? ' focus' : ''}`}
+      className={`shell-app${hasMaster ? '' : ' no-master'}${showMaster && hasMaster ? ' show-master' : ''}${inFocusMode ? ' focus' : ''}`}
     >
       <a href="#main-detail" className="skip-link visually-hidden">
         Ir al contenido principal
@@ -124,6 +125,7 @@ export function CuentaShell({
       <aside className="rail" aria-label="Navegación principal">
         <div className="rail-brand">
           <img src={brandIconSrc} alt="estudIAmx" />
+          <span className="rail-brand-name">estudIAmx</span>
         </div>
 
         <nav aria-label="Secciones de estudio">
@@ -140,6 +142,7 @@ export function CuentaShell({
                     onClick={() => handleSelectDestination(dest.id)}
                   >
                     <Icon name={DESTINATION_ICONS[dest.id]} />
+                    <span className="nav-caption">{dest.shortLabel}</span>
                   </button>
                 </li>
               );
@@ -157,6 +160,7 @@ export function CuentaShell({
             onClick={onToggleTheme}
           >
             <Icon name={theme === 'claro' ? 'moon' : 'sun'} />
+            <span className="nav-caption">{theme === 'claro' ? 'Oscuro' : 'Claro'}</span>
           </button>
 
           <button
@@ -166,57 +170,68 @@ export function CuentaShell({
             onClick={() => void onSignOut()}
           >
             <Icon name="close" />
+            <span className="nav-caption">Salir</span>
           </button>
         </div>
       </aside>
 
-      <section ref={masterRef} className="master" aria-label={`Lista de ${activeDest.label}`}>
-        <div className="master-header">
-          <h2>{activeDest.heading}</h2>
-          <p className="caption">{activeDest.description}</p>
-        </div>
+      {hasMaster && (
+        <section ref={masterRef} className="master" aria-label={`Lista de ${activeDest.label}`}>
+          <div className="master-header">
+            <div className="master-header-top">
+              <h2>{activeDest.heading}</h2>
+              <span className="caption tabular-num">{activeDest.items.length}</span>
+            </div>
+            <p className="caption">{activeDest.description}</p>
+          </div>
 
-        <ul className="master-list">
-          {activeDest.items.map((item) => {
-            const isSelected = item.id === selectedItem.id;
-            return (
-              <li key={item.id}>
-                <button
-                  ref={(el) => {
-                    rowRefs.current[item.id] = el;
-                  }}
-                  type="button"
-                  className="listitem"
-                  aria-current={isSelected ? 'true' : undefined}
-                  onClick={() => handleSelectItem(item.id)}
-                >
-                  <span className="listitem-title">{item.title}</span>
-                  <span className="listitem-meta">
-                    <span>{item.subtitle}</span>
-                    <span className={`state-badge ${item.statusKind}`}>
-                      {item.statusLabel}
+          <ul className="master-list">
+            {activeDest.items.map((item) => {
+              const isSelected = item.id === selectedItem.id;
+              return (
+                <li key={item.id}>
+                  <button
+                    ref={(el) => {
+                      rowRefs.current[item.id] = el;
+                    }}
+                    type="button"
+                    className="listitem"
+                    aria-current={isSelected ? 'true' : undefined}
+                    onClick={() => handleSelectItem(item.id)}
+                  >
+                    <span className="listitem-row-top">
+                      <span className="listitem-title">{item.title}</span>
+                      <span className={`state-badge ${item.statusKind}`}>
+                        {item.statusLabel}
+                      </span>
                     </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+                    <span className="listitem-sub">{item.subtitle}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <main id="main-detail" ref={mainRef} className="detail" tabIndex={-1}>
         <div className="detail-inner">
-          <div className="detail-header">
-            <div className="detail-topbar">
-              <button
-                type="button"
-                className="btn compact-back"
-                onClick={handleCompactBack}
-              >
-                <Icon name="back" />
-                <span>Lista</span>
-              </button>
-
+          <div className="detail-header detail-header--horizontal">
+            <div className="detail-header-title">
+              {hasMaster && (
+                <button
+                  type="button"
+                  className="btn compact-back"
+                  onClick={handleCompactBack}
+                >
+                  <Icon name="back" />
+                  <span>Lista</span>
+                </button>
+              )}
+              <h1>{selectedItem.title}</h1>
+              <p className="muted">{selectedItem.subtitle}</p>
+            </div>
+            <div className="detail-header-utils">
               <div className="aspirante-meta">
                 {displayName && (
                   <>
@@ -226,26 +241,23 @@ export function CuentaShell({
                 )}
                 <span>{profile.email}</span>
               </div>
+              {!inFocusMode && (
+                <MaiaHilo
+                  key={selectedItem.id}
+                  discreto
+                  accessToken={accessToken}
+                  stream={apiClient.streamMaiaHilo}
+                  contexto={contextoAyudaPantalla({
+                    destino: activeDest.label,
+                    id: selectedItem.id,
+                    titulo: selectedItem.title,
+                    subtitulo: selectedItem.subtitle,
+                    resumen: selectedItem.summary,
+                    detalles: selectedItem.details,
+                  })}
+                />
+              )}
             </div>
-
-            <h1>{selectedItem.title}</h1>
-            <p className="muted">{selectedItem.subtitle}</p>
-            {!inFocusMode && (
-              <MaiaHilo
-                key={selectedItem.id}
-                discreto
-                accessToken={accessToken}
-                stream={apiClient.streamMaiaHilo}
-                contexto={contextoAyudaPantalla({
-                  destino: activeDest.label,
-                  id: selectedItem.id,
-                  titulo: selectedItem.title,
-                  subtitulo: selectedItem.subtitle,
-                  resumen: selectedItem.summary,
-                  detalles: selectedItem.details,
-                })}
-              />
-            )}
           </div>
 
           {selectedItem.id === 'plan-resumen' ? (
@@ -270,7 +282,11 @@ export function CuentaShell({
               onSaved={() => handleSelectItem('plan-resumen')}
             />
           ) : selectedItem.id === 'practica-diagnostico' ? (
-            <DiagnosticoView accessToken={accessToken} apiClient={apiClient} />
+            <DiagnosticoView
+              accessToken={accessToken}
+              apiClient={apiClient}
+              onFocusChange={setInFocusMode}
+            />
           ) : selectedItem.id === 'practica-libre' ? (
             <PracticaFocusView
               accessToken={accessToken}

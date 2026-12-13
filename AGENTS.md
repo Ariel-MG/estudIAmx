@@ -22,4 +22,5 @@ Read `docs/deploy/piloto-cloudflare-silver-moose.md` before deploying the web Wo
 
 - Deploy web via `scripts/deploy-web.sh` (pins Node 24 from `~/.local/opt/node24` and `API_ORIGIN`).
 - Migrations are additive-only via `scripts/migrate.sh`; verify locally with `scripts/check.sh`.
+- For web-only checks (pins Node 24) run `scripts/check.sh --web-only`; create/clean isolated worktrees with `scripts/wt.sh add|rm <slug>` (auto-links `apps/web/node_modules`).
 - Check `.env` key parity without printing values via `scripts/check-env.sh`.

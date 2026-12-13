@@ -7,6 +7,7 @@ import {
   DiagnosticoResumenResponse,
   IniciarDiagnosticoResponse,
 } from '../types/diagnostico';
+import { MaiaHilo } from './MaiaHilo';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
 
 interface DiagnosticoViewProps {
@@ -367,6 +368,39 @@ export function DiagnosticoView({ accessToken, apiClient }: DiagnosticoViewProps
                       </span>
                     </div>
                     <p className="small">{rep.resumen_honesto}</p>
+
+                    {(rep.completo || rep.punto_control) && (
+                      <MaiaHilo
+                        accessToken={accessToken}
+                        stream={apiClient.streamMaiaHilo}
+                        contexto={{
+                          tipo: 'punto_control',
+                          titulo: `${rep.institucion_nombre} · ${rep.carrera_nombre}`,
+                          referencia_id: rep.punto_control?.id ?? rep.objetivo_id,
+                          detalle: [
+                            `Reporte honesto: ${rep.resumen_honesto}`,
+                            rep.dominio_promedio !== null
+                              ? `Dominio promedio: ${Math.round(rep.dominio_promedio * 100)}%`
+                              : 'Dominio promedio: sin datos suficientes',
+                            `Brecha crítica: ${rep.brecha_critica ? 'sí' : 'no'}`,
+                            `Semanas restantes al examen: ${rep.semanas_restantes}`,
+                            rep.punto_control
+                              ? `Punto de control: ${rep.punto_control.estado}, programado ${rep.punto_control.fecha_programada}`
+                              : '',
+                            ...resumen.materias.map(
+                              (m) =>
+                                `${m.materia_nombre}: ${
+                                  m.dominio_promedio !== null && m.dominio_promedio !== undefined
+                                    ? `${Math.round(m.dominio_promedio * 100)}%`
+                                    : 'sin datos'
+                                }`,
+                            ),
+                          ]
+                            .filter(Boolean)
+                            .join('\n'),
+                        }}
+                      />
+                    )}
 
                     {rep.brecha_critica &&
                       !rep.punto_control &&

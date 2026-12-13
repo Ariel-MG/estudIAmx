@@ -5,6 +5,7 @@ import { App } from './App';
 import { sanitizeSvgMarkup } from './components/MathContent';
 import { ApiClient, ApiError, AspirantePerfil, AuthClient, AuthSession } from './types/auth';
 import { EntrevistaUpdatePayload } from './types/entrevista';
+import { SolicitudHiloMaia } from './types/maia';
 
 function createMockAuthClient(initialSession: AuthSession | null = null): AuthClient {
   let currentSession = initialSession;
@@ -1484,5 +1485,58 @@ describe('estudIAmx Web Shell & Auth', () => {
     expect(
       screen.getByText('Practica ejercicios paso a paso en Aritmética básica.'),
     ).toBeInTheDocument();
+  });
+
+  it('ancla MaIA a la vista (ayuda de pantalla y duda en Reactivo) y degrada sin bloquear Práctica', async () => {
+    const user = userEvent.setup();
+    const authClient = createMockAuthClient({
+      accessToken: 'valid-token',
+      email: 'mafer@estudiamx.test',
+    });
+    const solicitudes: SolicitudHiloMaia[] = [];
+    const apiClient = createMockApiClient({
+      streamMaiaHilo: (_token, solicitud) => {
+        solicitudes.push(solicitud);
+        return (async function* () {
+          yield { tipo: 'inicio' as const, limite_turnos: 5, turno: 1 };
+          yield {
+            tipo: 'no_disponible' as const,
+            motivo: 'falla_proveedores',
+            mensaje: 'MaIA no está disponible por ahora. Puedes seguir estudiando sin interrupciones.',
+          };
+        })();
+      },
+    });
+
+    render(<App authClient={authClient} apiClient={apiClient} />);
+
+    // Ayuda breve anclada al encabezado de la vista; sin burbuja flotante
+    expect(
+      await screen.findByRole('button', { name: '¿Cómo uso esta pantalla?' }),
+    ).toBeInTheDocument();
+    expect(document.querySelector('.maia-flotante, [class*="bubble"]')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Práctica' }));
+    await user.click(screen.getByRole('button', { name: /Sesión de estudio focalizada/i }));
+    await user.click(await screen.findByRole('button', { name: 'Iniciar práctica en modo foco' }));
+    await screen.findByText('Estilo UAM');
+
+    // En Foco no hay ayuda de pantalla; la duda sobre el Reactivo aparece tras verificar
+    expect(screen.queryByRole('button', { name: '¿Cómo uso esta pantalla?' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Preguntar a MaIA sobre este paso/i })).toBeNull();
+    await user.click(screen.getByRole('radio', { name: 'Opción B' }));
+    await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
+    await user.click(
+      await screen.findByRole('button', { name: /Preguntar a MaIA sobre este paso/i }),
+    );
+    await user.type(screen.getByLabelText(/tu duda/i), '¿Por qué es la B?');
+    await user.click(screen.getByRole('button', { name: /^preguntar$/i }));
+
+    expect(await screen.findByText(/MaIA no está disponible por ahora/i)).toBeInTheDocument();
+    expect(solicitudes[0].contexto.tipo).toBe('reactivo');
+    expect(solicitudes[0].contexto.detalle).toContain('Elegiste: B');
+
+    await user.keyboard('{Escape}');
+    expect(apiClient.cerrarPractica).toHaveBeenCalledWith('valid-token', 'ps-1', false);
   });
 });

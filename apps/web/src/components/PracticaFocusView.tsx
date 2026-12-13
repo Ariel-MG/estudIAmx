@@ -16,6 +16,7 @@ import {
   RegistrarIntentoResponse,
 } from '../types/practica';
 import { FichaConceptoCard } from './FichaConceptoCard';
+import { MaiaHilo } from './MaiaHilo';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
 
 interface PracticaFocusViewProps {
@@ -413,7 +414,7 @@ export function PracticaFocusView({
           </div>
         )}
 
-        {showFicha && ficha && <FichaConceptoCard ficha={ficha} />}
+        {showFicha && ficha && <FichaConceptoCard ficha={ficha} accessToken={accessToken} maiaStream={apiClient.streamMaiaHilo} />}
 
         <article className="card reactivo-card" aria-labelledby={legendId}>
           <div className="detail-topbar">
@@ -569,6 +570,27 @@ export function PracticaFocusView({
             </div>
           )}
 
+          {feedback && (
+            <MaiaHilo
+              key={reactivo.id}
+              accessToken={accessToken}
+              stream={apiClient.streamMaiaHilo}
+              contexto={{
+                tipo: 'reactivo',
+                titulo: ficha?.tema_nombre ?? reactivo.estilo_etiqueta ?? 'Reactivo',
+                referencia_id: reactivo.id,
+                detalle: [
+                  `Enunciado: ${reactivo.enunciado_md}`,
+                  ...reactivo.opciones.map((o) => `${o.clave}) ${o.texto_md}`),
+                  `Elegiste: ${selectedClave}. Correcta: ${feedback.respuesta_correcta}.`,
+                  `Explicación del inciso elegido: ${feedback.explicacion_elegida_md}`,
+                  `Explicación de la correcta: ${feedback.explicacion_correcta_md}`,
+                  `Desarrollo: ${feedback.desarrollo_paso_a_paso_md}`,
+                ].join('\n'),
+              }}
+            />
+          )}
+
           {feedback && feedback.entrada_error_id && (
             <div className="card detail-grid">
               <div className="detail-topbar">
@@ -702,7 +724,7 @@ export function PracticaFocusView({
         </div>
       </section>
 
-      {showFicha && ficha && <FichaConceptoCard ficha={ficha} />}
+      {showFicha && ficha && <FichaConceptoCard ficha={ficha} accessToken={accessToken} maiaStream={apiClient.streamMaiaHilo} />}
     </div>
   );
 }

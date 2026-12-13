@@ -1,3 +1,4 @@
+import type { MaiaStreamFn } from './maia';
 import {
   AreaCatalogo,
   CarreraCatalogo,
@@ -95,6 +96,8 @@ export class ApiError extends Error {
 }
 
 export interface ApiClient {
+  /** Mini-hilos de MaIA (SSE). Opcional: si falta, MaIA simplemente no aparece. */
+  streamMaiaHilo?: MaiaStreamFn;
   getMe(accessToken: string): Promise<AspirantePerfil>;
   updateTheme(accessToken: string, tema: TemaPreferido): Promise<AspirantePerfil>;
   getInstituciones(accessToken: string): Promise<InstitucionCatalogo[]>;

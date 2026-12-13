@@ -10,6 +10,7 @@ import { EntrevistaInicial } from './EntrevistaInicial';
 import { Icon, IconName } from './Icon';
 import { PlanEstudioView } from './PlanEstudioView';
 import { PracticaFocusView } from './PracticaFocusView';
+import { MaiaHilo } from './MaiaHilo';
 import { SimulacroView } from './SimulacroView';
 
 interface CuentaShellProps {
@@ -208,6 +209,24 @@ export function CuentaShell({
 
             <h1>{selectedItem.title}</h1>
             <p className="muted">{selectedItem.subtitle}</p>
+            {!inFocusMode && (
+              <MaiaHilo
+                key={selectedItem.id}
+                accessToken={accessToken}
+                stream={apiClient.streamMaiaHilo}
+                contexto={{
+                  tipo: 'ayuda_pantalla',
+                  titulo: selectedItem.title,
+                  referencia_id: selectedItem.id,
+                  detalle: [
+                    `Destino: ${activeDest.label}`,
+                    `Pantalla: ${selectedItem.title}. ${selectedItem.subtitle}`,
+                    selectedItem.summary,
+                    ...selectedItem.details,
+                  ].join('\n'),
+                }}
+              />
+            )}
           </div>
 
           {selectedItem.id === 'plan-resumen' ? (

@@ -1,11 +1,15 @@
 import { FichaConceptoItem } from '../types/reactivo';
+import { MaiaStreamFn } from '../types/maia';
+import { MaiaHilo } from './MaiaHilo';
 import { MathContent } from './MathContent';
 
 interface FichaConceptoCardProps {
   ficha: FichaConceptoItem;
+  accessToken?: string;
+  maiaStream?: MaiaStreamFn;
 }
 
-export function FichaConceptoCard({ ficha }: FichaConceptoCardProps) {
+export function FichaConceptoCard({ ficha, accessToken, maiaStream }: FichaConceptoCardProps) {
   return (
     <article className="card detail-grid">
       <div className="detail-topbar">
@@ -36,6 +40,27 @@ export function FichaConceptoCard({ ficha }: FichaConceptoCardProps) {
         <strong>Error típico de examen: </strong>
         <MathContent text={ficha.error_tipico} />
       </div>
+
+      {accessToken && (
+        <MaiaHilo
+          key={ficha.id}
+          accessToken={accessToken}
+          stream={maiaStream}
+          contexto={{
+            tipo: 'tema',
+            titulo: ficha.titulo,
+            referencia_id: ficha.id,
+            detalle: [
+              `Idea central: ${ficha.idea_central}`,
+              ficha.formula_latex ? `Fórmula: ${ficha.formula_latex}` : '',
+              `Ejemplo resuelto: ${ficha.ejemplo_resuelto_md}`,
+              `Error típico: ${ficha.error_tipico}`,
+            ]
+              .filter(Boolean)
+              .join('\n'),
+          }}
+        />
+      )}
     </article>
   );
 }

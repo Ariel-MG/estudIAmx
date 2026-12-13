@@ -15,6 +15,7 @@ import {
   ObjetivoAdmisionItem,
   PrioridadObjetivo,
 } from '../types/entrevista';
+import { MaiaHilo } from './MaiaHilo';
 import { Icon } from './Icon';
 
 interface EntrevistaInicialProps {
@@ -664,6 +665,18 @@ export function EntrevistaInicial({
             </section>
           )}
         </form>
+      )}
+
+      {step === 3 && contextoAbierto.trim().length > 0 && (
+        <MaiaHilo
+          accessToken={accessToken}
+          stream={apiClient.streamMaiaHilo}
+          contexto={{
+            tipo: 'entrevista_cierre',
+            titulo: 'Cierre de la Entrevista inicial',
+            detalle: `Respuesta abierta del Aspirante: ${contextoAbierto.trim()}`,
+          }}
+        />
       )}
     </div>
   );

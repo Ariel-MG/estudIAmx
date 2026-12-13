@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiClient } from '../types/auth';
 import { PatronesYReajustesResponse } from '../types/patrones';
 import { Icon } from './Icon';
+import { MaiaHilo } from './MaiaHilo';
 
 interface PatronesAjustesPanelProps {
   mode: 'patrones' | 'reajustes';
@@ -103,6 +104,23 @@ export function PatronesAjustesPanel({
                   </span>
                 </div>
                 <p className="small">{p.intervencion_texto}</p>
+                <MaiaHilo
+                  accessToken={accessToken}
+                  stream={apiClient.streamMaiaHilo}
+                  contexto={{
+                    tipo: 'patron_fallo',
+                    titulo: p.tema_nombre ?? p.materia_nombre ?? 'Patrón de fallo',
+                    referencia_id: p.id,
+                    detalle: [
+                      `Materia: ${p.materia_nombre ?? 'sin dato'}`,
+                      `Tema: ${p.tema_nombre ?? 'toda la Materia'}`,
+                      `Razón: ${p.razon}`,
+                      `Errores registrados: ${p.conteo_errores}`,
+                      `Intervención del motor: ${p.intervencion_texto}`,
+                      `Detectado: ${p.detectado_at}`,
+                    ].join('\n'),
+                  }}
+                />
                 {p.tema_id && onStartPractica && (
                   <div className="block-actions">
                     <button

@@ -60,6 +60,8 @@ import {
   SimulacroHistorialItem,
 } from '../types/simulacro';
 
+import { streamMaiaHilo } from './maiaClient';
+
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 
 export function getApiBaseUrl(): string {
@@ -115,6 +117,14 @@ export function createApiClient(
   }
 
   return {
+    streamMaiaHilo(accessToken, solicitud, options) {
+      return streamMaiaHilo(accessToken, solicitud, {
+        baseUrl: normalizedBase,
+        fetchFn,
+        signal: options?.signal,
+      });
+    },
+
     getMe(accessToken: string): Promise<AspirantePerfil> {
       return authorizedRequest<AspirantePerfil>('GET', '/api/v1/me', accessToken);
     },

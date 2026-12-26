@@ -77,6 +77,7 @@ GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
 JWT_SECRET = "wave7-errores-jwt-secret-minimum-32-chars"
 EMAIL_A = "mafer.errores@ejemplo.mx"
 EMAIL_B = "otro.errores@ejemplo.mx"
+EMAIL_NO_SE = "nose.errores@ejemplo.mx"
 MATERIA_MATEMATICAS = "70000000-0000-4000-8000-000000000001"
 TEMA_ALGEBRA = "80000000-0000-4000-8000-000000000001"
 
@@ -179,10 +180,10 @@ def migrated_wave7_db(wave7_postgres_dsn: str) -> str:
         cur.execute(
             """
             INSERT INTO public.pilot_whitelist (email, active)
-            VALUES (%s, true), (%s, true)
+            VALUES (%s, true), (%s, true), (%s, true)
             ON CONFLICT DO NOTHING
             """,
-            (EMAIL_A, EMAIL_B),
+            (EMAIL_A, EMAIL_B, EMAIL_NO_SE),
         )
     return wave7_postgres_dsn
 
@@ -403,3 +404,133 @@ def test_e2e_cuaderno_errores_captura_repaso_diferido_y_rls(
             ids = [row[0] for row in cur.fetchall()]
             assert asp_a not in ids
         conn.commit()
+
+
+def test_e2e_repaso_diferido_no_se_mantiene_pendiente_y_fija_razon(
+    wave7_client: TestClient, migrated_wave7_db: str
+) -> None:
+    asp = str(uuid4())
+    headers = {"Authorization": f"Bearer {_make_token(asp, EMAIL_NO_SE)}"}
+    assert wave7_client.get("/api/v1/me", headers=headers).status_code == 200
+
+    # Crear Entrada de error en Práctica etiquetada inicialmente como error_procedimiento
+    prac = wave7_client.post(
+        "/api/v1/practica/iniciar",
+        headers=headers,
+        json={"tema_id": TEMA_ALGEBRA, "limite": 3},
+    ).json()
+    sesion_id = prac["practica_sesion_id"]
+    r0 = prac["reactivos"][0]
+
+    with psycopg.connect(migrated_wave7_db) as conn, conn.cursor() as cur:
+        cur.execute("SELECT respuesta_correcta FROM public.reactivos WHERE id = %s", (r0["id"],))
+        r0_ok = cur.fetchone()[0]
+
+    wrong_opt = "B" if r0_ok != "B" else "A"
+    fail_resp = wave7_client.post(
+        f"/api/v1/practica/{sesion_id}/intentos",
+        headers=headers,
+        json={
+            "client_intento_id": str(uuid4()),
+            "reactivo_id": r0["id"],
+            "opcion_elegida": wrong_opt,
+            "tiempo_activo_seg": 25,
+        },
+    ).json()
+    entrada_id = fail_resp["entrada_error_id"]
+    assert entrada_id is not None
+
+    patch_resp = wave7_client.patch(
+        f"/api/v1/errores/{entrada_id}",
+        headers=headers,
+        json={"razon": "error_procedimiento"},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["razon"] == "error_procedimiento"
+
+    # Hacer la entrada elegible (>=24h)
+    with psycopg.connect(migrated_wave7_db, autocommit=True) as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE public.entradas_error
+            SET elegible_repaso_at = now() - interval '2 hours',
+                ultimo_fallo_at = now() - interval '26 hours'
+            WHERE id = %s
+            """,
+            (entrada_id,),
+        )
+
+    repaso_init = wave7_client.post(
+        "/api/v1/errores/repaso/iniciar",
+        headers=headers,
+        json={"limite": 10},
+    ).json()
+    assert repaso_init["total"] == 1
+    item = repaso_init["items"][0]
+
+    with psycopg.connect(migrated_wave7_db) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT respuesta_correcta, tiempo_objetivo_seg FROM public.reactivos WHERE id = %s",
+            (item["reactivo"]["id"],),
+        )
+        var_ok, var_obj = cur.fetchone()
+
+    # Responder "No sé" (opcion_elegida=None) en Repaso diferido
+    client_intento_id = str(uuid4())
+    no_se_resp = wave7_client.post(
+        "/api/v1/errores/repaso/responder",
+        headers=headers,
+        json={
+            "entrada_error_id": entrada_id,
+            "reactivo_id": item["reactivo"]["id"],
+            "client_intento_id": client_intento_id,
+            "opcion_elegida": None,
+            "tiempo_activo_seg": int(var_obj) * 3,
+        },
+    )
+    assert no_se_resp.status_code == 200
+    body = no_se_resp.json()
+    assert body["estado_nuevo"] == "pendiente"
+    assert body["superada"] is False
+    assert body["es_correcto"] is False
+    assert body["atasco_tiempo"] is False
+    assert body["respuesta_correcta"] == var_ok
+    assert body["explicacion_elegida_md"] == ""
+    assert body["explicacion_correcta_md"]
+
+    # Verificar entrada actualizada en Cuaderno de errores
+    after = wave7_client.get("/api/v1/errores", headers=headers).json()
+    assert after["total_pendientes"] == 1
+    assert after["total_elegibles_repaso"] == 0
+    entrada = after["entradas"][0]
+    assert entrada["id"] == entrada_id
+    assert entrada["estado"] == "pendiente"
+    assert entrada["veces_fallado"] == 2
+    assert entrada["razon"] == "no_sabia_concepto"
+    assert entrada["es_elegible_ahora"] is False
+
+    # Verificar persistencia en public.intentos
+    with psycopg.connect(migrated_wave7_db) as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT origen_sesion, opcion_elegida, es_correcto, atasco_tiempo
+            FROM public.intentos
+            WHERE aspirante_id = %s AND client_intento_id = %s
+            """,
+            (asp, client_intento_id),
+        )
+        assert cur.fetchone() == ("repaso_errores", None, False, False)
+
+    # Cadena vacía se rechaza con 422
+    empty_resp = wave7_client.post(
+        "/api/v1/errores/repaso/responder",
+        headers=headers,
+        json={
+            "entrada_error_id": entrada_id,
+            "reactivo_id": item["reactivo"]["id"],
+            "client_intento_id": str(uuid4()),
+            "opcion_elegida": "",
+            "tiempo_activo_seg": 10,
+        },
+    )
+    assert empty_resp.status_code == 422

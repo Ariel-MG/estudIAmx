@@ -90,7 +90,7 @@ export interface ResponderRepasoErrorPayload {
   entrada_error_id: string;
   reactivo_id: string;
   client_intento_id: string;
-  opcion_elegida: string;
+  opcion_elegida: string | null;
   tiempo_activo_seg: number;
 }
 

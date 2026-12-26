@@ -27,7 +27,7 @@ import { FocusConfirmDialog } from './FocusConfirmDialog';
 import { MaiaHilo } from './MaiaHilo';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
 import { PausedSessionCard } from './PausedSessionCard';
-import { ReactivoOpciones } from './ReactivoOpciones';
+import { ReactivoOpciones, estadoOpcionRevisada } from './ReactivoOpciones';
 import { contextoReactivoRevisado } from '../services/maiaContextos';
 
 interface PracticaFocusViewProps {
@@ -56,6 +56,7 @@ export function PracticaFocusView({
   const [pausedSnapshot, setPausedSnapshot] = useState<ActivePracticeSnapshot | null>(null);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedClave, setSelectedClave] = useState('');
+  const [answeredWithNoSe, setAnsweredWithNoSe] = useState(false);
   const [feedback, setFeedback] = useState<RegistrarIntentoResponse | null>(null);
   const [queuedNotice, setQueuedNotice] = useState<string | null>(null);
   const [showSteps, setShowSteps] = useState(false);
@@ -190,6 +191,7 @@ export function PracticaFocusView({
       setReportNotice(null);
       setFeedback(null);
       setSelectedClave('');
+      setAnsweredWithNoSe(false);
       setShowSteps(false);
       setShowReportForm(false);
       setShowFicha(false);
@@ -259,6 +261,7 @@ export function PracticaFocusView({
     setSession(null);
     setFeedback(null);
     setSelectedClave('');
+    setAnsweredWithNoSe(false);
     setQueuedNotice(null);
     setShowSteps(false);
     setShowReportForm(false);
@@ -276,6 +279,7 @@ export function PracticaFocusView({
     setCurrentIdx(nextIdx);
     setPausedSnapshot(null);
     setSelectedClave('');
+    setAnsweredWithNoSe(false);
     setFeedback(null);
     setQueuedNotice(null);
     setShowSteps(false);
@@ -302,6 +306,7 @@ export function PracticaFocusView({
         setSession(null);
         setFeedback(null);
         setSelectedClave('');
+        setAnsweredWithNoSe(false);
         setShowFicha(false);
         setBusy(false);
         setSummaryNotice(
@@ -344,12 +349,17 @@ export function PracticaFocusView({
     return Math.max(1, Math.round((accumulatedMsRef.current + extra) / 1000));
   }
 
-  async function handleVerifyAnswer() {
-    if (!session || !selectedClave) return;
+  async function handleSubmitIntento(opcionElegida: string | null) {
+    if (!session) return;
+    if (opcionElegida !== null && !opcionElegida) return;
     const reactivo = session.reactivos[currentIdx];
     const clientIntentoId = generateClientIntentoId();
     const tiempoActivoSeg = getActiveSeconds();
+    const esNoSe = opcionElegida === null;
 
+    if (esNoSe) {
+      setSelectedClave('');
+    }
     setBusy(true);
     setError(null);
     setQueuedNotice(null);
@@ -361,14 +371,20 @@ export function PracticaFocusView({
         {
           client_intento_id: clientIntentoId,
           reactivo_id: reactivo.id,
-          opcion_elegida: selectedClave,
+          opcion_elegida: opcionElegida,
           tiempo_activo_seg: tiempoActivoSeg,
         },
       );
+      setAnsweredWithNoSe(esNoSe);
       setFeedback(res);
-      setSelectedRazon(res.atasco_tiempo ? 'falta_tiempo_atasco' : null);
+      if (esNoSe) {
+        setSelectedRazon('no_sabia_concepto');
+        setErrorTagSaved(true);
+      } else {
+        setSelectedRazon(res.atasco_tiempo ? 'falta_tiempo_atasco' : null);
+        setErrorTagSaved(false);
+      }
       setErrorNota('');
-      setErrorTagSaved(false);
     } catch (err) {
       if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
         setError(err.detail);
@@ -377,7 +393,7 @@ export function PracticaFocusView({
           practica_sesion_id: session.practica_sesion_id,
           client_intento_id: clientIntentoId,
           reactivo_id: reactivo.id,
-          opcion_elegida: selectedClave,
+          opcion_elegida: opcionElegida,
           tiempo_activo_seg: tiempoActivoSeg,
         });
         setPendingCount(getPendingIntentos().length);
@@ -399,6 +415,7 @@ export function PracticaFocusView({
     const nextIdx = currentIdx + 1;
     setCurrentIdx(nextIdx);
     setSelectedClave('');
+    setAnsweredWithNoSe(false);
     setFeedback(null);
     setQueuedNotice(null);
     setShowSteps(false);
@@ -584,24 +601,30 @@ export function PracticaFocusView({
             onSeleccionar={setSelectedClave}
             deshabilitado={canAdvance}
             estadoDe={(clave) =>
-              feedback && clave === selectedClave
-                ? feedback.es_correcto
-                  ? 'correct'
-                  : 'incorrect'
-                : ''
+              estadoOpcionRevisada(clave, feedback, selectedClave, answeredWithNoSe)
             }
           />
 
           <div className="reactivo-actions">
             {!canAdvance ? (
-              <button
-                type="button"
-                className="btn primary"
-                disabled={busy || !selectedClave}
-                onClick={() => void handleVerifyAnswer()}
-              >
-                Verificar respuesta
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={busy || !selectedClave}
+                  onClick={() => void handleSubmitIntento(selectedClave)}
+                >
+                  Verificar respuesta
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void handleSubmitIntento(null)}
+                >
+                  No sé
+                </button>
+              </>
             ) : (
               <button
                 type="button"
@@ -639,9 +662,19 @@ export function PracticaFocusView({
             >
               <p>
                 <strong>
-                  {feedback.es_correcto ? 'Correcto.' : 'Revisa este procedimiento.'}
+                  {answeredWithNoSe
+                    ? `Sin problema: quedó registrado para repasarlo. La respuesta correcta es ${feedback.respuesta_correcta}.`
+                    : feedback.es_correcto
+                      ? 'Correcto.'
+                      : 'Revisa este procedimiento.'}
                 </strong>{' '}
-                <MathContent text={feedback.explicacion_elegida_md} />
+                <MathContent
+                  text={
+                    answeredWithNoSe
+                      ? feedback.explicacion_correcta_md
+                      : feedback.explicacion_elegida_md
+                  }
+                />
               </p>
               {feedback.atasco_tiempo && (
                 <p className="caption">
@@ -660,7 +693,7 @@ export function PracticaFocusView({
               contexto={contextoReactivoRevisado(
                 reactivo,
                 ficha?.tema_nombre ?? reactivo.estilo_etiqueta ?? 'Reactivo',
-                selectedClave,
+                answeredWithNoSe ? null : selectedClave,
                 feedback,
               )}
             />
@@ -678,6 +711,7 @@ export function PracticaFocusView({
                     key={r.value}
                     type="button"
                     className={`btn${selectedRazon === r.value ? ' primary' : ''}`}
+                    aria-pressed={selectedRazon === r.value}
                     disabled={busy}
                     onClick={() => void handleSaveErrorTag(r.value)}
                   >
@@ -694,7 +728,10 @@ export function PracticaFocusView({
                     maxLength={240}
                     placeholder="Ej. Olvidé cambiar el signo"
                     value={errorNota}
-                    onChange={(e) => setErrorNota(e.target.value)}
+                    onChange={(e) => {
+                      setErrorNota(e.target.value);
+                      setErrorTagSaved(false);
+                    }}
                   />
                 </div>
                 <div style={{ display: 'flex', alignItems: 'end' }}>

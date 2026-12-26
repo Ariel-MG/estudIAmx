@@ -44,7 +44,7 @@ export interface IniciarPracticaResponse {
 export interface RegistrarIntentoPayload {
   client_intento_id: string;
   reactivo_id: string;
-  opcion_elegida: string;
+  opcion_elegida: string | null;
   tiempo_activo_seg: number;
 }
 
@@ -66,7 +66,7 @@ export interface SincronizarIntentoItem {
   practica_sesion_id: string;
   client_intento_id: string;
   reactivo_id: string;
-  opcion_elegida: string;
+  opcion_elegida: string | null;
   tiempo_activo_seg: number;
 }
 

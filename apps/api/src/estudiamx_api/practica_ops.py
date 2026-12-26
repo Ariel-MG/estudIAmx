@@ -10,6 +10,8 @@ from estudiamx_api.practica import (
     actualizar_dominio_con_intento,
     es_atasco_tiempo,
     estilo_etiqueta_examen,
+    normalizar_opcion_elegida,
+    razon_automatica_error,
     seleccionar_reactivos_sin_repeticion,
 )
 from estudiamx_api.schemas import (
@@ -213,14 +215,14 @@ class PostgresPracticaOpsMixin:
             str(opt["clave"]).strip().upper(): str(opt.get("explicacion_md", ""))
             for opt in opciones
         }
-        elegida = req.opcion_elegida.strip().upper()
-        explicacion_elegida = explicaciones.get(elegida, "")
+        elegida = normalizar_opcion_elegida(req.opcion_elegida)
+        explicacion_elegida = explicaciones.get(elegida, "") if elegida is not None else ""
         explicacion_correcta = explicaciones.get(correcta, "")
 
         # Verificar idempotencia sobre (aspirante_id, client_intento_id)
         cur.execute(
             """
-            SELECT id, es_correcto, atasco_tiempo
+            SELECT id, es_correcto, atasco_tiempo, opcion_elegida
             FROM public.intentos
             WHERE aspirante_id = %s AND client_intento_id = %s
             """,
@@ -228,6 +230,10 @@ class PostgresPracticaOpsMixin:
         )
         existing = cur.fetchone()
         if existing is not None:
+            existing_elegida = normalizar_opcion_elegida(existing[3])
+            existing_explicacion_elegida = (
+                explicaciones.get(existing_elegida, "") if existing_elegida is not None else ""
+            )
             cur.execute(
                 """
                 SELECT nivel_dominio
@@ -256,14 +262,14 @@ class PostgresPracticaOpsMixin:
                 es_correcto=bool(existing[1]),
                 atasco_tiempo=bool(existing[2]),
                 respuesta_correcta=correcta,
-                explicacion_elegida_md=explicacion_elegida,
+                explicacion_elegida_md=existing_explicacion_elegida,
                 explicacion_correcta_md=explicacion_correcta,
                 desarrollo_paso_a_paso_md=desarrollo_md,
                 dominio_tema_actualizado=dominio_actual,
                 entrada_error_id=entrada_error_id,
             )
 
-        es_correcto = elegida == correcta
+        es_correcto = elegida is not None and elegida == correcta
         atasco = es_atasco_tiempo(
             es_correcto=es_correcto,
             tiempo_activo_seg=req.tiempo_activo_seg,
@@ -349,7 +355,7 @@ class PostgresPracticaOpsMixin:
             cur.execute("SELECT to_regclass('public.entradas_error')")
             has_err_table = cur.fetchone()
             if has_err_table and has_err_table[0] is not None:
-                auto_razon = "falta_tiempo_atasco" if atasco else None
+                auto_razon = razon_automatica_error(opcion_elegida=elegida, atasco_tiempo=atasco)
                 cur.execute(
                     """
                     INSERT INTO public.entradas_error (

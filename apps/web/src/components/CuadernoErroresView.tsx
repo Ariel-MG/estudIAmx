@@ -15,7 +15,7 @@ import {
 } from '../types/errores';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
 import { PatronesAjustesPanel } from './PatronesAjustesPanel';
-import { ReactivoOpciones } from './ReactivoOpciones';
+import { ReactivoOpciones, estadoOpcionRevisada } from './ReactivoOpciones';
 
 interface CuadernoErroresViewProps {
   accessToken: string;
@@ -37,6 +37,7 @@ export function CuadernoErroresView({
   const [repasoQueue, setRepasoQueue] = useState<IniciarRepasoErroresResponse | null>(null);
   const [repasoIdx, setRepasoIdx] = useState(0);
   const [selectedClave, setSelectedClave] = useState('');
+  const [answeredWithNoSe, setAnsweredWithNoSe] = useState(false);
   const [repasoFeedback, setRepasoFeedback] = useState<ResponderRepasoErrorResponse | null>(null);
   const [showSteps, setShowSteps] = useState(false);
 
@@ -133,6 +134,7 @@ export function CuadernoErroresView({
       setRepasoQueue(queue);
       setRepasoIdx(0);
       setSelectedClave('');
+      setAnsweredWithNoSe(false);
       setRepasoFeedback(null);
       setShowSteps(false);
       startRef.current = Date.now();
@@ -143,11 +145,16 @@ export function CuadernoErroresView({
     }
   }
 
-  async function handleVerifyRepaso() {
-    if (!repasoQueue || !selectedClave) return;
+  async function handleSubmitRepaso(opcionElegida: string | null) {
+    if (!repasoQueue) return;
+    if (opcionElegida !== null && !opcionElegida) return;
     const item = repasoQueue.items[repasoIdx];
     const tiempoSeg = Math.max(1, Math.round((Date.now() - startRef.current) / 1000));
+    const esNoSe = opcionElegida === null;
 
+    if (esNoSe) {
+      setSelectedClave('');
+    }
     setBusy(true);
     setError(null);
     try {
@@ -155,9 +162,10 @@ export function CuadernoErroresView({
         entrada_error_id: item.entrada_error_id,
         reactivo_id: item.reactivo.id,
         client_intento_id: generateClientIntentoId(),
-        opcion_elegida: selectedClave,
+        opcion_elegida: opcionElegida,
         tiempo_activo_seg: tiempoSeg,
       });
+      setAnsweredWithNoSe(esNoSe);
       setRepasoFeedback(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo registrar el intento.');
@@ -170,6 +178,7 @@ export function CuadernoErroresView({
     if (!repasoQueue) return;
     if (repasoIdx + 1 >= repasoQueue.items.length) {
       setRepasoQueue(null);
+      setAnsweredWithNoSe(false);
       setRepasoFeedback(null);
       setNotice('Sesión de repaso finalizada.');
       void loadData(filters);
@@ -177,6 +186,7 @@ export function CuadernoErroresView({
     }
     setRepasoIdx(repasoIdx + 1);
     setSelectedClave('');
+    setAnsweredWithNoSe(false);
     setRepasoFeedback(null);
     setShowSteps(false);
     startRef.current = Date.now();
@@ -247,6 +257,7 @@ export function CuadernoErroresView({
               className="btn"
               onClick={() => {
                 setRepasoQueue(null);
+                setAnsweredWithNoSe(false);
                 setRepasoFeedback(null);
                 void loadData(filters);
               }}
@@ -300,24 +311,30 @@ export function CuadernoErroresView({
             onSeleccionar={setSelectedClave}
             deshabilitado={Boolean(repasoFeedback)}
             estadoDe={(clave) =>
-              repasoFeedback && clave === selectedClave
-                ? repasoFeedback.es_correcto
-                  ? 'correct'
-                  : 'incorrect'
-                : ''
+              estadoOpcionRevisada(clave, repasoFeedback, selectedClave, answeredWithNoSe)
             }
           />
 
           <div className="reactivo-actions">
             {!repasoFeedback ? (
-              <button
-                type="button"
-                className="btn primary"
-                disabled={busy || !selectedClave}
-                onClick={() => void handleVerifyRepaso()}
-              >
-                Verificar respuesta
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={busy || !selectedClave}
+                  onClick={() => void handleSubmitRepaso(selectedClave)}
+                >
+                  Verificar respuesta
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void handleSubmitRepaso(null)}
+                >
+                  No sé
+                </button>
+              </>
             ) : (
               <button
                 type="button"
@@ -349,13 +366,21 @@ export function CuadernoErroresView({
             >
               <p>
                 <strong>
-                  {repasoFeedback.superada
-                    ? 'Superada.'
-                    : repasoFeedback.es_correcto
-                      ? 'Correcto (aún pendiente).'
-                      : 'Revisa este procedimiento.'}
+                  {answeredWithNoSe
+                    ? `Sin problema: quedó registrado para repasarlo. La respuesta correcta es ${repasoFeedback.respuesta_correcta}.`
+                    : repasoFeedback.superada
+                      ? 'Superada.'
+                      : repasoFeedback.es_correcto
+                        ? 'Correcto (aún pendiente).'
+                        : 'Revisa este procedimiento.'}
                 </strong>{' '}
-                <MathContent text={repasoFeedback.explicacion_elegida_md} />
+                <MathContent
+                  text={
+                    answeredWithNoSe
+                      ? repasoFeedback.explicacion_correcta_md
+                      : repasoFeedback.explicacion_elegida_md
+                  }
+                />
               </p>
             </div>
           )}

@@ -88,6 +88,8 @@ export function contextoReactivoRevisado(
   elegida: string | null,
   revision: RegistrarIntentoResponse,
 ): ContextoMaia {
+  const claveElegida = elegida?.trim() ? elegida.trim() : null;
+  const explicacionElegida = revision.explicacion_elegida_md.trim();
   return {
     tipo: 'reactivo',
     titulo,
@@ -95,8 +97,12 @@ export function contextoReactivoRevisado(
     detalle: lineas(
       `Enunciado: ${reactivo.enunciado_md}`,
       ...reactivo.opciones.map((o) => `${o.clave}) ${o.texto_md}`),
-      `Elegiste: ${elegida}. Correcta: ${revision.respuesta_correcta}.`,
-      `Explicación del inciso elegido: ${revision.explicacion_elegida_md}`,
+      claveElegida
+        ? `Elegiste: ${claveElegida}. Correcta: ${revision.respuesta_correcta}.`
+        : `El Aspirante indicó "No sé". Correcta: ${revision.respuesta_correcta}.`,
+      claveElegida &&
+        explicacionElegida &&
+        `Explicación del inciso elegido: ${revision.explicacion_elegida_md}`,
       `Explicación de la correcta: ${revision.explicacion_correcta_md}`,
       `Desarrollo: ${revision.desarrollo_paso_a_paso_md}`,
     ),

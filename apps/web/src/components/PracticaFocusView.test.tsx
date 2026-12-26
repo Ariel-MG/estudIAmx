@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PracticaFocusView } from './PracticaFocusView';
 import { ApiClient } from '../types/auth';
 
-function createPracticaApiStub(): ApiClient {
+function createPracticaApiStub(overrides?: Partial<ApiClient>): ApiClient {
   return {
     getMateriasTaxonomia: vi.fn(async () => [
       {
@@ -18,7 +18,7 @@ function createPracticaApiStub(): ApiClient {
       tema_id: 'tema-1',
       tema_nombre: 'Aritmética básica',
       bloque_id: null,
-      ficha_disponible: false,
+      ficha_disponible: true,
       reactivos: [
         {
           id: 'r-1',
@@ -39,7 +39,60 @@ function createPracticaApiStub(): ApiClient {
         },
       ],
     })),
+    getFichaTema: vi.fn(async () => ({
+      id: 'ficha-1',
+      tema_id: 'tema-1',
+      tema_nombre: 'Aritmética básica',
+      titulo: 'Suma de enteros',
+      idea_central: 'Sumar agrupa cantidades.',
+      desarrollo_md: 'Uno más uno es dos.',
+      formula_latex: null,
+      ejemplo_resuelto_md: '$1+1=2$',
+      error_tipico: 'Contar mal.',
+      palabras_aprox: 120,
+    })),
+    registrarIntentoPractica: vi.fn(async (_tok, _ses, payload) => ({
+      intento_id: 'int-1',
+      client_intento_id: payload.client_intento_id,
+      ya_registrado: false,
+      es_correcto: payload.opcion_elegida === 'B',
+      atasco_tiempo: false,
+      respuesta_correcta: 'B',
+      explicacion_elegida_md: payload.opcion_elegida ? 'Explicación del inciso.' : '',
+      explicacion_correcta_md: 'Uno más uno es dos.',
+      desarrollo_paso_a_paso_md: 'Paso 1: suma $1 + 1 = 2$.',
+      dominio_tema_actualizado: 0.4,
+      entrada_error_id: 'err-1',
+    })),
+    sincronizarIntentosPractica: vi.fn(async (_tok, intentos) => ({
+      sincronizados: intentos.length,
+      duplicados_omitidos: 0,
+      resultados: [],
+    })),
+    actualizarEntradaError: vi.fn(async (_tok, id, patch) => ({
+      id,
+      reactivo_id: 'r-1',
+      reactivo_enunciado_resumen: 'Calcula 1 + 1.',
+      tema_id: 'tema-1',
+      tema_nombre: 'Aritmética básica',
+      materia_id: 'mat-1',
+      materia_nombre: 'Matemáticas',
+      institucion_id: null,
+      institucion_nombre: null,
+      estado: 'pendiente',
+      razon: patch.razon ?? 'no_sabia_concepto',
+      nota_breve: patch.nota_breve ?? null,
+      veces_fallado: 1,
+      ultimo_fallo_at: '2026-12-26T00:00:00Z',
+      elegible_repaso_at: '2026-12-27T00:00:00Z',
+      es_elegible_ahora: false,
+    })),
+    streamMaiaHilo: vi.fn(async function* () {
+      yield { tipo: 'fragmento' as const, texto: 'Repasa suma.' };
+      yield { tipo: 'fin' as const, turnos_usados: 1, limite_turnos: 5 };
+    }),
     cerrarPractica: vi.fn(),
+    ...overrides,
   } as unknown as ApiClient;
 }
 
@@ -73,5 +126,135 @@ describe('PracticaFocusView · contrato de Modo Foco', () => {
     expect(onFocusChange).toHaveBeenLastCalledWith(false);
     expect(apiClient.cerrarPractica).not.toHaveBeenCalled();
     expect(localStorage.getItem('estudiamx:practica_active_session')).not.toBeNull();
+  });
+
+  it('permite usar "No sé" descartando selección previa, muestra respuesta correcta, preselecciona no_sabia_concepto y envía contexto limpio a MaIA', async () => {
+    const user = userEvent.setup();
+    const apiClient = createPracticaApiStub();
+
+    render(
+      <PracticaFocusView
+        accessToken="tok"
+        apiClient={apiClient}
+        onFocusChange={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('option', { name: 'Matemáticas · Aritmética básica' });
+    await user.click(screen.getByRole('button', { name: 'Iniciar práctica en modo foco' }));
+    await screen.findByText('Estilo UAM');
+
+    const verificarBtn = screen.getByRole('button', { name: 'Verificar respuesta' });
+    const noSeBtn = screen.getByRole('button', { name: 'No sé' });
+    expect(verificarBtn).toBeDisabled();
+    expect(noSeBtn).toBeEnabled();
+
+    // Seleccionar inciso A por duda y luego pulsar "No sé"
+    const opcionA = screen.getByRole('radio', { name: /Opción A/i });
+    const opcionB = screen.getByRole('radio', { name: /Opción B/i });
+    await user.click(opcionA);
+    expect(opcionA).toBeChecked();
+    expect(noSeBtn).toBeEnabled();
+
+    await user.click(noSeBtn);
+
+    expect(apiClient.registrarIntentoPractica).toHaveBeenCalledWith(
+      'tok',
+      'ps-unmount',
+      expect.objectContaining({
+        reactivo_id: 'r-1',
+        opcion_elegida: null,
+        tiempo_activo_seg: expect.any(Number),
+      }),
+    );
+
+    // Incisos deshabilitados, selección descartada y opción correcta resaltada
+    expect(opcionA).not.toBeChecked();
+    expect(opcionA).toBeDisabled();
+    expect(opcionB).toBeDisabled();
+    expect(opcionB.closest('label')).toHaveClass('correct');
+    expect(opcionA.closest('label')).not.toHaveClass('incorrect');
+
+    // Aviso no punitivo con explicacion_correcta_md
+    expect(
+      screen.getByText(/Sin problema: quedó registrado para repasarlo\. La respuesta correcta es B\./i),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Uno más uno es dos.')).toBeInTheDocument();
+
+    // Desarrollo paso a paso y Ficha de concepto siguen accesibles
+    await user.click(screen.getByRole('button', { name: 'Ver desarrollo paso a paso' }));
+    expect(screen.getByText('Desarrollo paso a paso')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ver Ficha de concepto' }));
+    expect(await screen.findByText('Suma de enteros')).toBeInTheDocument();
+
+    // Bloque de Cuaderno de errores arranca con no_sabia_concepto preseleccionado y guardado, pero editable
+    const razonConceptoBtn = screen.getByRole('button', { name: 'No sabía el concepto / tema' });
+    expect(razonConceptoBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Guardado')).toBeInTheDocument();
+
+    const notaInput = screen.getByLabelText('Nota breve (opcional)');
+    await user.type(notaInput, 'Repasar propiedades básicas');
+    await user.click(screen.getByRole('button', { name: 'Guardar nota' }));
+    expect(apiClient.actualizarEntradaError).toHaveBeenCalledWith('tok', 'err-1', {
+      razon: 'no_sabia_concepto',
+      nota_breve: 'Repasar propiedades básicas',
+    });
+
+    // Mini-hilo de MaIA recibe contexto indicando "No sé" sin "null"
+    await user.click(screen.getByRole('button', { name: 'Preguntar a MaIA sobre este paso' }));
+    const maiaInput = screen.getByLabelText('Tu duda sobre esta vista');
+    await user.type(maiaInput, '¿Por qué es B?');
+    await user.click(screen.getByRole('button', { name: 'Preguntar' }));
+    await waitFor(() => expect(apiClient.streamMaiaHilo).toHaveBeenCalled());
+    const maiaReq = (apiClient.streamMaiaHilo as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    expect(maiaReq.contexto.detalle).toContain('No sé');
+    expect(maiaReq.contexto.detalle).not.toContain('null');
+    expect(maiaReq.contexto.detalle).not.toContain('Explicación del inciso elegido');
+  });
+
+  it('encola el intento "No sé" con opcion_elegida null sin conexión y lo sincroniza al volver la red', async () => {
+    const user = userEvent.setup();
+    const apiClient = createPracticaApiStub({
+      registrarIntentoPractica: vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    });
+
+    render(
+      <PracticaFocusView
+        accessToken="tok"
+        apiClient={apiClient}
+        onFocusChange={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('option', { name: 'Matemáticas · Aritmética básica' });
+    await user.click(screen.getByRole('button', { name: 'Iniciar práctica en modo foco' }));
+    await screen.findByText('Estilo UAM');
+
+    await user.click(screen.getByRole('button', { name: 'No sé' }));
+
+    expect(
+      await screen.findByText(/Sin conexión: intento guardado localmente/i),
+    ).toBeInTheDocument();
+    const queued = JSON.parse(
+      localStorage.getItem('estudiamx:practica_pending_intentos') ?? '[]',
+    );
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({
+      practica_sesion_id: 'ps-unmount',
+      reactivo_id: 'r-1',
+      opcion_elegida: null,
+    });
+
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() =>
+      expect(apiClient.sincronizarIntentosPractica).toHaveBeenCalledWith('tok', [
+        expect.objectContaining({
+          reactivo_id: 'r-1',
+          opcion_elegida: null,
+        }),
+      ]),
+    );
   });
 });

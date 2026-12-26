@@ -111,7 +111,7 @@ Una **Sesión de estudio** cronometrada y específica por **Institución** que r
 _Avoid_: Examen de prueba, mock, evaluación completa
 
 **Intento**:
-El registro individual de la respuesta de un **Aspirante** a un **Reactivo**, incluyendo la opción elegida, si acertó o falló y el tiempo invertido.
+El registro individual de la respuesta de un **Aspirante** a un **Reactivo**, incluyendo la opción elegida (o la declaración explícita de *"No sé"* cuando decide no adivinar), si acertó o falló y el tiempo invertido.
 _Avoid_: Respuesta, envío, resolución
 
 **Cuaderno de errores**:

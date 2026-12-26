@@ -10,6 +10,8 @@ from estudiamx_api.practica import (
     actualizar_dominio_con_intento,
     es_atasco_tiempo,
     estilo_etiqueta_examen,
+    normalizar_opcion_elegida,
+    razon_automatica_error,
 )
 from estudiamx_api.schemas import (
     ActualizarEntradaErrorRequest,
@@ -355,8 +357,8 @@ class PostgresErroresOpsMixin:
                     str(opt["clave"]).strip().upper(): str(opt.get("explicacion_md", ""))
                     for opt in opciones
                 }
-                elegida = req.opcion_elegida.strip().upper()
-                es_correcto = elegida == correcta
+                elegida = normalizar_opcion_elegida(req.opcion_elegida)
+                es_correcto = elegida is not None and elegida == correcta
                 atasco = es_atasco_tiempo(
                     es_correcto=es_correcto,
                     tiempo_activo_seg=req.tiempo_activo_seg,
@@ -456,7 +458,9 @@ class PostgresErroresOpsMixin:
                 else:
                     estado_nuevo = "pendiente"
                     if not es_correcto or atasco:
-                        auto_razon = "falta_tiempo_atasco" if atasco else None
+                        auto_razon = razon_automatica_error(
+                            opcion_elegida=elegida, atasco_tiempo=atasco
+                        )
                         cur.execute(
                             """
                             UPDATE public.entradas_error
@@ -480,7 +484,7 @@ class PostgresErroresOpsMixin:
             es_correcto=es_correcto,
             atasco_tiempo=atasco,
             respuesta_correcta=correcta,
-            explicacion_elegida_md=explicaciones.get(elegida, ""),
+            explicacion_elegida_md=explicaciones.get(elegida, "") if elegida is not None else "",
             explicacion_correcta_md=explicaciones.get(correcta, ""),
             desarrollo_paso_a_paso_md=desarrollo_md,
         )

@@ -109,3 +109,20 @@ def actualizar_dominio_con_intento(
 
 def estilo_etiqueta_examen(institucion_nombre_corto: str) -> str:
     return f"Estilo {institucion_nombre_corto}"
+
+
+def normalizar_opcion_elegida(opcion: str | None) -> str | None:
+    """Normaliza el inciso elegido a mayúsculas o devuelve None cuando es 'No sé'."""
+    if opcion is None:
+        return None
+    limpia = opcion.strip().upper()
+    return limpia or None
+
+
+def razon_automatica_error(*, opcion_elegida: str | None, atasco_tiempo: bool) -> str | None:
+    """Devuelve la razón pre-etiquetada para una Entrada de error en Práctica o Repaso diferido."""
+    if opcion_elegida is None:
+        return "no_sabia_concepto"
+    if atasco_tiempo:
+        return "falta_tiempo_atasco"
+    return None

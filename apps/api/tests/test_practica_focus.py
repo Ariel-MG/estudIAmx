@@ -21,9 +21,16 @@ from estudiamx_api.main import create_app
 from estudiamx_api.practica import (
     actualizar_dominio_con_intento,
     es_atasco_tiempo,
+    normalizar_opcion_elegida,
+    razon_automatica_error,
     seleccionar_reactivos_sin_repeticion,
 )
 from estudiamx_api.repository import PostgresAspiranteRepository
+from estudiamx_api.schemas import (
+    IntentoPracticaRequest,
+    IntentoSincronizacionItem,
+    ResponderRepasoErrorRequest,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MIGRATIONS_DIR = REPO_ROOT / "supabase" / "migrations"
@@ -70,6 +77,7 @@ GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
 JWT_SECRET = "wave6-practica-jwt-secret-minimum-32-chars"
 EMAIL_A = "mafer.practica@ejemplo.mx"
 EMAIL_B = "otro.practica@ejemplo.mx"
+EMAIL_NO_SE = "nose.practica@ejemplo.mx"
 TEMA_ALGEBRA = "80000000-0000-4000-8000-000000000001"
 
 
@@ -93,6 +101,22 @@ def test_actualizar_dominio_attenuates_gain_on_atasco() -> None:
         dominio_actual=0.5, intentos_previos=4, es_correcto=False, atasco_tiempo=False
     )
     assert agil > atascado > 0.5 > fallido
+
+
+def test_no_se_schemas_y_helpers() -> None:
+    req_prac = IntentoPracticaRequest(client_intento_id=uuid4(), reactivo_id=uuid4())
+    req_sync = IntentoSincronizacionItem(client_intento_id=uuid4(), reactivo_id=uuid4())
+    req_repaso = ResponderRepasoErrorRequest(
+        entrada_error_id=uuid4(), reactivo_id=uuid4(), client_intento_id=uuid4()
+    )
+    assert req_prac.opcion_elegida is None
+    assert req_sync.opcion_elegida is None
+    assert req_repaso.opcion_elegida is None
+    assert normalizar_opcion_elegida(None) is None
+    assert normalizar_opcion_elegida("  b ") == "B"
+    assert razon_automatica_error(opcion_elegida=None, atasco_tiempo=False) == "no_sabia_concepto"
+    assert razon_automatica_error(opcion_elegida="B", atasco_tiempo=True) == "falta_tiempo_atasco"
+    assert razon_automatica_error(opcion_elegida="A", atasco_tiempo=False) is None
 
 
 def test_seleccionar_reactivos_sin_repeticion_dedup_y_rondas() -> None:
@@ -230,10 +254,10 @@ def migrated_wave6_db(wave6_postgres_dsn: str) -> str:
         cur.execute(
             """
             INSERT INTO public.pilot_whitelist (email, active)
-            VALUES (%s, true), (%s, true)
+            VALUES (%s, true), (%s, true), (%s, true)
             ON CONFLICT DO NOTHING
             """,
-            (EMAIL_A, EMAIL_B),
+            (EMAIL_A, EMAIL_B, EMAIL_NO_SE),
         )
     return wave6_postgres_dsn
 
@@ -404,3 +428,179 @@ def test_e2e_practica_ficha_idempotencia_cuarentena_y_rls(
                 ids = [row[0] for row in cur.fetchall()]
                 assert asp_a not in ids, f"Fuga RLS en {table}: {ids}"
         conn.commit()
+
+
+def test_e2e_practica_no_se_online_idempotencia_sobrescritura_y_sync_offline(
+    wave6_client: TestClient, migrated_wave6_db: str
+) -> None:
+    asp = str(uuid4())
+    headers = {"Authorization": f"Bearer {_make_token(asp, EMAIL_NO_SE)}"}
+    assert wave6_client.get("/api/v1/me", headers=headers).status_code == 200
+
+    init_resp = wave6_client.post(
+        "/api/v1/practica/iniciar",
+        headers=headers,
+        json={"tema_id": TEMA_ALGEBRA, "limite": 4},
+    )
+    assert init_resp.status_code == 200
+    sesion = init_resp.json()
+    sesion_id = sesion["practica_sesion_id"]
+    r0, r1 = sesion["reactivos"][0], sesion["reactivos"][1]
+
+    with psycopg.connect(migrated_wave6_db) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT respuesta_correcta, tiempo_objetivo_seg FROM public.reactivos WHERE id = %s",
+            (r0["id"],),
+        )
+        r0_correcta, r0_objetivo = cur.fetchone()
+        cur.execute(
+            "SELECT respuesta_correcta FROM public.reactivos WHERE id = %s",
+            (r1["id"],),
+        )
+        r1_correcta = cur.fetchone()[0]
+
+    # Precondición: fallo normal en r0 etiquetado con otra razón para verificar actualización a no_sabia_concepto
+    wrong_opt = "B" if r0_correcta != "B" else "A"
+    pre_resp = wave6_client.post(
+        f"/api/v1/practica/{sesion_id}/intentos",
+        headers=headers,
+        json={
+            "client_intento_id": str(uuid4()),
+            "reactivo_id": r0["id"],
+            "opcion_elegida": wrong_opt,
+            "tiempo_activo_seg": 20,
+        },
+    )
+    assert pre_resp.status_code == 200
+    pre_error_id = pre_resp.json()["entrada_error_id"]
+    assert pre_error_id is not None
+    patch_resp = wave6_client.patch(
+        f"/api/v1/errores/{pre_error_id}",
+        headers=headers,
+        json={"razon": "error_lectura"},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["razon"] == "error_lectura"
+
+    # Establecer un dominio previo > 0 para comprobar que "No sé" aplica señal 0.0
+    with psycopg.connect(migrated_wave6_db, autocommit=True) as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE public.dominio_temas
+            SET nivel_dominio = 0.600, intentos_totales = 4, aciertos_totales = 3
+            WHERE aspirante_id = %s AND tema_id = %s
+            """,
+            (asp, TEMA_ALGEBRA),
+        )
+
+    # 1. "No sé" online con tiempo alto (>= 2x objetivo) -> opcion_elegida=NULL, es_correcto=False, atasco=False
+    client_no_se_0 = str(uuid4())
+    no_se_payload = {
+        "client_intento_id": client_no_se_0,
+        "reactivo_id": r0["id"],
+        "opcion_elegida": None,
+        "tiempo_activo_seg": int(r0_objetivo) * 3,
+    }
+    resp = wave6_client.post(
+        f"/api/v1/practica/{sesion_id}/intentos",
+        headers=headers,
+        json=no_se_payload,
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ya_registrado"] is False
+    assert body["es_correcto"] is False
+    assert body["atasco_tiempo"] is False
+    assert body["respuesta_correcta"] == r0_correcta
+    assert body["explicacion_elegida_md"] == ""
+    assert body["explicacion_correcta_md"]
+    assert body["entrada_error_id"] == pre_error_id
+    expected_dominio = actualizar_dominio_con_intento(
+        dominio_actual=0.6, intentos_previos=4, es_correcto=False, atasco_tiempo=False
+    )
+    assert body["dominio_tema_actualizado"] == expected_dominio
+
+    # Verificar persistencia en BD: opcion_elegida IS NULL y entrada_error actualizada a no_sabia_concepto
+    with psycopg.connect(migrated_wave6_db) as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT opcion_elegida, es_correcto, atasco_tiempo
+            FROM public.intentos
+            WHERE id = %s
+            """,
+            (body["intento_id"],),
+        )
+        assert cur.fetchone() == (None, False, False)
+        cur.execute(
+            "SELECT estado, razon, veces_fallado FROM public.entradas_error WHERE id = %s",
+            (pre_error_id,),
+        )
+        assert cur.fetchone() == ("pendiente", "no_sabia_concepto", 2)
+
+    # 2. Idempotencia sobre el mismo client_intento_id
+    dup = wave6_client.post(
+        f"/api/v1/practica/{sesion_id}/intentos",
+        headers=headers,
+        json=no_se_payload,
+    )
+    assert dup.status_code == 200
+    dup_body = dup.json()
+    assert dup_body["ya_registrado"] is True
+    assert dup_body["intento_id"] == body["intento_id"]
+    assert dup_body["explicacion_elegida_md"] == ""
+    assert dup_body["entrada_error_id"] == pre_error_id
+
+    # 3. Cadena vacía debe seguir rechazándose con 422
+    empty_resp = wave6_client.post(
+        f"/api/v1/practica/{sesion_id}/intentos",
+        headers=headers,
+        json={
+            "client_intento_id": str(uuid4()),
+            "reactivo_id": r1["id"],
+            "opcion_elegida": "",
+            "tiempo_activo_seg": 15,
+        },
+    )
+    assert empty_resp.status_code == 422
+
+    # 4. Sincronización offline con opcion_elegida=None (1 duplicado + 1 nuevo)
+    client_no_se_1 = str(uuid4())
+    sync_resp = wave6_client.post(
+        "/api/v1/practica/sincronizar",
+        headers=headers,
+        json={
+            "intentos": [
+                {"practica_sesion_id": sesion_id, **no_se_payload},
+                {
+                    "practica_sesion_id": sesion_id,
+                    "client_intento_id": client_no_se_1,
+                    "reactivo_id": r1["id"],
+                    "opcion_elegida": None,
+                    "tiempo_activo_seg": 18,
+                },
+            ]
+        },
+    )
+    assert sync_resp.status_code == 200
+    sync_body = sync_resp.json()
+    assert sync_body["sincronizados"] == 1
+    assert sync_body["duplicados_omitidos"] == 1
+    r1_res = sync_body["resultados"][1]
+    assert r1_res["es_correcto"] is False
+    assert r1_res["atasco_tiempo"] is False
+    assert r1_res["respuesta_correcta"] == r1_correcta
+    assert r1_res["explicacion_elegida_md"] == ""
+    assert r1_res["explicacion_correcta_md"]
+    assert r1_res["entrada_error_id"] is not None
+
+    with psycopg.connect(migrated_wave6_db) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT opcion_elegida, es_correcto, atasco_tiempo FROM public.intentos WHERE id = %s",
+            (r1_res["intento_id"],),
+        )
+        assert cur.fetchone() == (None, False, False)
+        cur.execute(
+            "SELECT estado, razon FROM public.entradas_error WHERE id = %s",
+            (r1_res["entrada_error_id"],),
+        )
+        assert cur.fetchone() == ("pendiente", "no_sabia_concepto")

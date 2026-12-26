@@ -7,6 +7,22 @@ export interface OpcionReactivo {
 
 export type EstadoOpcion = '' | 'correct' | 'incorrect';
 
+export function estadoOpcionRevisada(
+  clave: string,
+  revision: { es_correcto: boolean; respuesta_correcta: string } | null,
+  selectedClave: string,
+  answeredWithNoSe: boolean,
+): EstadoOpcion {
+  if (!revision) return '';
+  if (answeredWithNoSe) {
+    return clave === revision.respuesta_correcta ? 'correct' : '';
+  }
+  if (clave === selectedClave) {
+    return revision.es_correcto ? 'correct' : 'incorrect';
+  }
+  return '';
+}
+
 interface ReactivoOpcionesProps {
   /** `name` compartido por los radios del Reactivo. */
   name: string;

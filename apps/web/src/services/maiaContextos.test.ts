@@ -4,6 +4,7 @@ import {
   contextoEntrevistaCierre,
   contextoMaterial,
   contextoPatron,
+  contextoReactivoRevisado,
   contextoTema,
 } from './maiaContextos';
 
@@ -68,5 +69,54 @@ describe('constructores de contexto de MaIA', () => {
       titulo: 'guia.pdf',
       referencia_id: 'm1',
     });
+  });
+
+  it('redacta el contexto de Reactivo indicando "No sé" sin "null" ni explicación elegida vacía', () => {
+    const reactivo = {
+      id: 'r-1',
+      tema_id: 't-1',
+      examen_referencia_nombre: 'UAM División CAD',
+      estilo_etiqueta: 'Estilo UAM',
+      num_incisos: 4,
+      tiempo_objetivo_seg: 60,
+      enunciado_md: 'Calcula $2 + 2$.',
+      estimulo_tipo: 'ninguno' as const,
+      estimulo_contenido: null,
+      opciones: [
+        { clave: 'A', texto_md: '3' },
+        { clave: 'B', texto_md: '4' },
+      ],
+    };
+    const revision = {
+      intento_id: 'int-1',
+      client_intento_id: 'c-1',
+      ya_registrado: false,
+      es_correcto: false,
+      atasco_tiempo: false,
+      respuesta_correcta: 'B',
+      explicacion_elegida_md: '',
+      explicacion_correcta_md: 'Porque $2 + 2 = 4$.',
+      desarrollo_paso_a_paso_md: 'Suma dos y dos.',
+      dominio_tema_actualizado: 0.3,
+      entrada_error_id: 'err-1',
+    };
+
+    for (const elegida of [null, '']) {
+      const ctx = contextoReactivoRevisado(reactivo, 'Aritmética', elegida, revision);
+      expect(ctx.tipo).toBe('reactivo');
+      expect(ctx.detalle).toContain('No sé');
+      expect(ctx.detalle).toContain('Correcta: B.');
+      expect(ctx.detalle).not.toContain('null');
+      expect(ctx.detalle).not.toContain('Elegiste:');
+      expect(ctx.detalle).not.toContain('Explicación del inciso elegido');
+      expect(ctx.detalle).toContain('Explicación de la correcta: Porque $2 + 2 = 4$.');
+    }
+
+    const conOpcion = contextoReactivoRevisado(reactivo, 'Aritmética', 'A', {
+      ...revision,
+      explicacion_elegida_md: '3 es incorrecto.',
+    });
+    expect(conOpcion.detalle).toContain('Elegiste: A. Correcta: B.');
+    expect(conOpcion.detalle).toContain('Explicación del inciso elegido: 3 es incorrecto.');
   });
 });

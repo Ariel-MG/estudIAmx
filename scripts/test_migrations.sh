@@ -40,19 +40,19 @@ docker run -d --rm \
   -p "127.0.0.1:${PG_PORT}:5432" \
   postgres:16-alpine >/dev/null
 
-for _ in $(seq 1 30); do
-  if docker exec "$CONTAINER_NAME" pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; then
+export DATABASE_URL="postgresql://${PG_USER}:${PG_PASS}@127.0.0.1:${PG_PORT}/${PG_DB}"
+
+for _ in $(seq 1 60); do
+  if psql "$DATABASE_URL" -X -q -c 'SELECT 1' >/dev/null 2>&1; then
     break
   fi
   sleep 0.5
 done
 
-if ! docker exec "$CONTAINER_NAME" pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; then
+if ! psql "$DATABASE_URL" -X -q -c 'SELECT 1' >/dev/null 2>&1; then
   echo "Error: PostgreSQL no respondió a tiempo." >&2
   exit 1
 fi
-
-export DATABASE_URL="postgresql://${PG_USER}:${PG_PASS}@127.0.0.1:${PG_PORT}/${PG_DB}"
 
 # Stub mínimo de roles y esquema auth de Supabase para validar políticas RLS en postgres:16-alpine.
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -q <<'SQL'

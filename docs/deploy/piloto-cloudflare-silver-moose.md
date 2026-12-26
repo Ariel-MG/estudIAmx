@@ -17,7 +17,7 @@ La arquitectura de fondo está en [ADR 0003](../adr/0003-arquitectura-piloto-pwa
 
 | Pieza | Dónde | Estado |
 | --- | --- | --- |
-| Web (Worker) | `https://estudiamx-web.tensoquimia-web.workers.dev` | Desplegada. Pendiente renombrar el subdominio de la cuenta a `amg-dev` (ver §6.1). |
+| Web (Worker) | `https://estudiamx-web.amg-dev.workers.dev` | Desplegada (subdominio renombrado a `amg-dev`, §6.1). |
 | API | `silver-moose`, `127.0.0.1:8010`, contenedor `estudiamx-api-1` | Arriba, `/health` → `{"status":"ok","database":"ok"}` |
 | Túnel | contenedor `estudiamx-cloudflared-1` (túnel rápido) | Arriba; la URL cambia en cada reinicio (ver §4) |
 | Supabase | proyecto `estudIAmx`, ref `wnoiwjbnsrmjrnaidmmi`, `us-east-2` | Migraciones `0001`–`0016` aplicadas |
@@ -131,7 +131,10 @@ La lista completa de variables y sus valores por defecto está en [`.env.example
 Todos los comandos se corren en `silver-moose`, dentro del repo:
 
 ```bash
-# Levantar o actualizar (reconstruye la imagen si cambió el código)
+# Actualizar SOLO la API sin reiniciar cloudflared (conserva la URL del túnel rápido)
+docker compose -f docker-compose.pilot.yml -f docker-compose.quicktunnel.yml up -d --build --no-deps api
+
+# Levantar o actualizar todo el stack (reconstruye imagen; si recrea cloudflared cambia la URL del túnel)
 docker compose -f docker-compose.pilot.yml -f docker-compose.quicktunnel.yml up -d --build
 
 # Estado y logs
@@ -220,18 +223,9 @@ Antes de desplegar en serio, `cf deploy --dry-run` construye y valida sin subir 
 
 ## 6. Pendientes operativos
 
-### 6.1 Quitar "tensoquimia" de la URL
+### 6.1 Subdominio `amg-dev` (hecho)
 
-`tensoquimia-web` es el **subdominio `workers.dev` de toda la cuenta** de Cloudflare, no de este proyecto. Lo comparten los tres Workers de la cuenta: `estudiamx-web`, `tensoquimia-web` y `sabor-a-tierra-web`. `cf` aún no tiene comando para cambiarlo, así que se hace en el panel:
-
-1. Entra a **Workers & Pages** → columna derecha **Subdomain** → **Change**.
-2. Escribe `amg-dev`.
-
-Resultado:
-- **estudIAmx:** `https://estudiamx-web.amg-dev.workers.dev`
-- **Los otros dos Workers:** cambian igual de URL. Sus URLs viejas dejan de funcionar.
-
-No hace falta volver a desplegar: el Worker es el mismo y la web no depende de su propia URL. Después del cambio, actualiza §0 y, si se usa, la Site URL de Supabase Auth.
+El subdominio `workers.dev` de la cuenta se renombró de `tensoquimia-web` a `amg-dev`; la URL activa del piloto es `https://estudiamx-web.amg-dev.workers.dev` (el host anterior ya no resuelve).
 
 ### 6.2 Conectar `silver-moose` con GitHub
 

@@ -30,16 +30,7 @@ from estudiamx_api.repository import PostgresAspiranteRepository
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MIGRATIONS_DIR = REPO_ROOT / "supabase" / "migrations"
-MIGRATIONS = [
-    MIGRATIONS_DIR / "0001_initial_aspirantes_whitelist_rls.sql",
-    MIGRATIONS_DIR / "0002_catalogo_academico_taxonomia.sql",
-    MIGRATIONS_DIR / "0003_seed_catalogo_oficial_mvp.sql",
-    MIGRATIONS_DIR / "0004_entrevista_objetivos_admision.sql",
-    MIGRATIONS_DIR / "0005_banco_contenido_reactivos_fichas.sql",
-    MIGRATIONS_DIR / "0006_seed_contenido_ola_1.sql",
-    MIGRATIONS_DIR / "0007_plan_estudio_calendario.sql",
-    MIGRATIONS_DIR / "0008_sesiones_diagnostico_puntos_control.sql",
-]
+MIGRATIONS = sorted(MIGRATIONS_DIR.glob("*.sql"))
 
 SUPABASE_AUTH_SHIM_SQL = """
 DO $$

@@ -8,6 +8,7 @@ import {
   MateriaTaxonomiaCatalogo,
   ReglasPonderacion,
 } from '../types/catalogo';
+import { GuiaPracticaDetail, hasGuiaPracticaContent } from './GuiaPracticaDetail';
 
 interface CatalogoExplorerProps {
   accessToken: string;
@@ -339,9 +340,13 @@ export function CatalogoExplorer({ accessToken, apiClient }: CatalogoExplorerPro
 
                 {examen.secciones_teoricas.map((seccion) => {
                   const captionId = `sec-caption-${seccion.id}`;
+                  const seccionDesc = seccion.descripcion?.trim() || null;
                   return (
                     <div key={seccion.id} className="detail-grid">
                       <h4>{seccion.nombre}</h4>
+                      {seccionDesc && (
+                        <p className="small muted catalog-section-note">{seccionDesc}</p>
+                      )}
                       <div
                         tabIndex={0}
                         role="region"
@@ -383,19 +388,29 @@ export function CatalogoExplorer({ accessToken, apiClient }: CatalogoExplorerPro
                       </span>
                     </div>
                     <ul className="catalog-practical-list">
-                      {examen.componentes_practicos.map((comp) => (
-                        <li key={comp.id} className="catalog-practical-item">
-                          <div className="catalog-practical-item-top">
-                            <strong>{comp.nombre}</strong>
-                            <span
-                              className={`catalog-practical-tag${comp.obligatorio ? '' : ' optional'}`}
-                            >
-                              {comp.obligatorio ? 'Obligatorio' : 'Opcional'}
-                            </span>
-                          </div>
-                          <p className="small muted">{comp.descripcion}</p>
-                        </li>
-                      ))}
+                      {examen.componentes_practicos.map((comp) => {
+                        const hasGuia = hasGuiaPracticaContent(comp.guia_practica);
+                        return (
+                          <li key={comp.id} className="catalog-practical-item">
+                            <div className="catalog-practical-item-top">
+                              <strong>{comp.nombre}</strong>
+                              <span
+                                className={`catalog-practical-tag${comp.obligatorio ? '' : ' optional'}`}
+                              >
+                                {comp.obligatorio ? 'Obligatorio' : 'Opcional'}
+                              </span>
+                            </div>
+                            {comp.descripcion.trim() && (
+                              <p className="small muted">{comp.descripcion}</p>
+                            )}
+                            {hasGuia && (
+                              <div className="catalog-practical-guide">
+                                <GuiaPracticaDetail guia={comp.guia_practica!} />
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 )}

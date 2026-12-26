@@ -827,13 +827,27 @@ svg {
   font-size: var(--type-body-size);
 }
 
+.catalog-section-note {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  background: var(--paper);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+}
+
 .catalog-practical-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: var(--space-12);
+}
+
+.catalog-practical-guide {
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--divider);
 }
 
 .catalog-practical-item {
@@ -1134,11 +1148,49 @@ svg {
 
 .practical-quota-card {
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-12);
   padding: var(--space-16);
   background: var(--paper);
   border: 1px solid var(--divider);
   border-radius: var(--radius-control);
+}
+
+.practical-quota-summary {
+  display: grid;
+  gap: var(--space-8);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--divider);
+}
+
+.practical-quota-summary > p {
+  margin: 0;
+}
+
+.practical-quota-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-8);
+}
+
+.practical-quota-item {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-12);
+  background: var(--sheet);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-small);
+}
+
+.practical-quota-item strong {
+  font-size: var(--type-bodySmall-size);
+  line-height: var(--type-bodySmall-line);
+  color: var(--ink);
+}
+
+.practical-quota-item p {
+  margin: 0;
 }
 
 .autopercepcion-fieldset {
@@ -1670,6 +1722,70 @@ svg {
   min-height: 36px;
   padding: 6px 12px;
   font-size: var(--type-caption-size);
+}
+
+.cal-block-desc {
+  margin: var(--space-4) 0 0;
+}
+
+.cal-guide-trigger-row {
+  margin-top: var(--space-4);
+}
+
+.cal-guide-toggle {
+  min-height: 36px;
+  padding: var(--space-4) var(--space-8);
+  margin-inline-start: calc(var(--space-8) * -1);
+  font-size: var(--type-bodySmall-size);
+}
+
+.cal-guide-panel {
+  flex: 1 0 100%;
+  margin-top: var(--space-8);
+  padding: var(--space-12);
+  background: var(--paper);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+}
+
+.guia-practica-detail {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.guia-practica-section {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.guia-practica-section p {
+  margin: 0;
+  color: var(--ink);
+}
+
+.guia-practica-label {
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.guia-practica-list {
+  margin: 0;
+  padding-inline-start: var(--space-20);
+  display: grid;
+  gap: var(--space-4);
+  font-size: var(--type-bodySmall-size);
+  line-height: var(--type-bodySmall-line);
+  color: var(--ink);
+}
+
+.guia-practica-nota {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  background: var(--ochre-soft);
+  color: var(--ochre);
+  border-radius: var(--radius-small);
 }
 
 .cal-move-bar {

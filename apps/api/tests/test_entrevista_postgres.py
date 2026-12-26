@@ -27,6 +27,7 @@ MIGRATIONS = [
     MIGRATIONS_DIR / "0002_catalogo_academico_taxonomia.sql",
     MIGRATIONS_DIR / "0003_seed_catalogo_oficial_mvp.sql",
     MIGRATIONS_DIR / "0004_entrevista_objetivos_admision.sql",
+    MIGRATIONS_DIR / "0017_guias_componentes_practicos_inbal.sql",
 ]
 
 SUPABASE_AUTH_SHIM_SQL = """
@@ -213,6 +214,7 @@ def test_entrevista_crud_dedup_and_non_destructive_edit(entrevista_client: TestC
     assert empty_resp.json()["completada"] is False
     assert empty_resp.json()["objetivos"] == []
     assert empty_resp.json()["tiene_componentes_practicos"] is False
+    assert empty_resp.json()["componentes_practicos"] == []
 
     # PUT /api/v1/entrevista con 3 objetivos (UNAM, UAM, INBAL) y materias duplicadas intencionalmente
     payload = {
@@ -264,6 +266,12 @@ def test_entrevista_crud_dedup_and_non_destructive_edit(entrevista_client: TestC
     assert data["cuota_practica_semanal_min"] == 180
     assert data["promedio_bachillerato"] == pytest.approx(8.9)
     assert data["tiene_componentes_practicos"] is True
+    assert len(data["componentes_practicos"]) == 3
+    assert all(cp["nombre"] and cp["descripcion"] for cp in data["componentes_practicos"])
+    inbal_obj = next(o for o in data["objetivos"] if o["carrera_id"] == CARRERA_INBAL_AV)
+    unam_obj = next(o for o in data["objetivos"] if o["carrera_id"] == CARRERA_UNAM_AV)
+    assert len(inbal_obj["componentes_practicos"]) == 3
+    assert unam_obj["componentes_practicos"] == []
     assert len(data["objetivos"]) == 3
     assert len(data["disponibilidad"]) == 2
     # Deduplicación canónica: solo 2 materias (Matemáticas en último valor "regular", Física "fuerte")
@@ -306,6 +314,7 @@ def test_entrevista_crud_dedup_and_non_destructive_edit(entrevista_client: TestC
     edited = edit_resp.json()
     assert edited["completada"] is True
     assert edited["tiene_componentes_practicos"] is False
+    assert edited["componentes_practicos"] == []
     unam_edited = next(o for o in edited["objetivos"] if o["carrera_id"] == CARRERA_UNAM_AV)
     assert unam_edited["id"] == unam_obj_id
     assert unam_edited["prioridad"] == "secundario"

@@ -42,7 +42,15 @@ export interface SeccionTeoricaCatalogo {
   id: string;
   nombre: string;
   orden: number;
+  descripcion?: string | null;
   materias: SeccionMateriaCatalogo[];
+}
+
+export interface GuiaPracticaCatalogo {
+  entregable: string;
+  acciones_bloque: string[];
+  criterios_basicos: string[];
+  nota_convocatoria?: string | null;
 }
 
 export interface ComponentePracticoCatalogo {
@@ -50,6 +58,7 @@ export interface ComponentePracticoCatalogo {
   nombre: string;
   descripcion: string;
   obligatorio: boolean;
+  guia_practica?: GuiaPracticaCatalogo | null;
 }
 
 export interface ExamenDetalleCatalogo {

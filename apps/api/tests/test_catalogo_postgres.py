@@ -25,6 +25,7 @@ MIGRATIONS_DIR = REPO_ROOT / "supabase" / "migrations"
 MIGRATION_0001 = MIGRATIONS_DIR / "0001_initial_aspirantes_whitelist_rls.sql"
 MIGRATION_0002 = MIGRATIONS_DIR / "0002_catalogo_academico_taxonomia.sql"
 MIGRATION_0003 = MIGRATIONS_DIR / "0003_seed_catalogo_oficial_mvp.sql"
+MIGRATION_0017 = MIGRATIONS_DIR / "0017_guias_componentes_practicos_inbal.sql"
 
 SUPABASE_AUTH_SHIM_SQL = """
 DO $$
@@ -146,7 +147,7 @@ def catalog_postgres_dsn() -> Generator[str, None, None]:
 
 @pytest.fixture(scope="module")
 def seeded_catalog_db(catalog_postgres_dsn: str) -> str:
-    for path in (MIGRATION_0001, MIGRATION_0002, MIGRATION_0003):
+    for path in (MIGRATION_0001, MIGRATION_0002, MIGRATION_0003, MIGRATION_0017):
         assert path.exists(), f"Falta migración SQL en {path}"
 
     with psycopg.connect(catalog_postgres_dsn, autocommit=True) as conn, conn.cursor() as cur:
@@ -154,9 +155,11 @@ def seeded_catalog_db(catalog_postgres_dsn: str) -> str:
         cur.execute(MIGRATION_0001.read_text(encoding="utf-8"))
         cur.execute(MIGRATION_0002.read_text(encoding="utf-8"))
         cur.execute(MIGRATION_0003.read_text(encoding="utf-8"))
-        # Verificar idempotencia re-ejecutando 0002 y 0003
+        cur.execute(MIGRATION_0017.read_text(encoding="utf-8"))
+        # Verificar idempotencia re-ejecutando 0002, 0003 y 0017
         cur.execute(MIGRATION_0002.read_text(encoding="utf-8"))
         cur.execute(MIGRATION_0003.read_text(encoding="utf-8"))
+        cur.execute(MIGRATION_0017.read_text(encoding="utf-8"))
         cur.execute(
             "INSERT INTO public.pilot_whitelist (email, active) VALUES (%s, true) ON CONFLICT DO NOTHING",
             (PILOT_EMAIL,),
@@ -288,6 +291,57 @@ def test_official_mvp_catalog_unam_ipn_uam_inbal(catalog_client: TestClient) -> 
     ).json()
     assert len(inbal_exam["componentes_practicos"]) >= 3
     assert all(cp["obligatorio"] for cp in inbal_exam["componentes_practicos"])
+    for cp in inbal_exam["componentes_practicos"]:
+        guia = cp.get("guia_practica")
+        assert guia is not None, f"Falta guia_practica en {cp['nombre']}"
+        assert guia["entregable"].strip()
+        assert 2 <= len(guia["acciones_bloque"]) <= 4
+        assert 2 <= len(guia["criterios_basicos"]) <= 3
+        assert guia.get("nota_convocatoria") and guia["nota_convocatoria"].strip()
+
+    etapa_iii = next(
+        s for s in inbal_exam["secciones_teoricas"] if "Etapa III" in s["nombre"]
+    )
+    assert etapa_iii.get("descripcion") and etapa_iii["descripcion"].strip()
+
+
+def test_componente_practico_sin_guia_devuelve_none_limpiamente(
+    seeded_catalog_db: str, catalog_client: TestClient
+) -> None:
+    inst_id, area_id, exam_id, carrera_id, cp_id = (uuid4() for _ in range(5))
+    with psycopg.connect(seeded_catalog_db, autocommit=True) as conn, conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO public.instituciones (id, slug, nombre, nombre_corto, descripcion) VALUES (%s, 'demo-sin-guia', 'Demo', 'DEMO', '')",
+            (inst_id,),
+        )
+        cur.execute(
+            "INSERT INTO public.areas_divisiones (id, institucion_id, slug, nombre, descripcion) VALUES (%s, %s, 'a1', 'Área Demo', '')",
+            (area_id, inst_id),
+        )
+        cur.execute(
+            "INSERT INTO public.examenes_admision (id, institucion_id, area_id, slug, nombre, num_incisos, duracion_minutos, total_reactivos) VALUES (%s, %s, %s, 'ex-demo', 'Examen Demo', 4, 60, 10)",
+            (exam_id, inst_id, area_id),
+        )
+        cur.execute(
+            "INSERT INTO public.carreras (id, area_id, examen_id, slug, nombre) VALUES (%s, %s, %s, 'car-demo', 'Carrera Demo')",
+            (carrera_id, area_id, exam_id),
+        )
+        cur.execute(
+            "INSERT INTO public.componentes_practicos (id, examen_id, nombre, descripcion, obligatorio, orden, guia_practica) VALUES (%s, %s, 'Audición', 'Descripción corta sin guía.', true, 1, '{}'::jsonb)",
+            (cp_id, exam_id),
+        )
+    try:
+        headers = {"Authorization": f"Bearer {_make_token()}"}
+        resp = catalog_client.get(
+            f"/api/v1/catalogo/carreras/{carrera_id}/examen", headers=headers
+        )
+        assert resp.status_code == 200
+        cp = resp.json()["componentes_practicos"][0]
+        assert cp["descripcion"] == "Descripción corta sin guía."
+        assert cp["guia_practica"] is None
+    finally:
+        with psycopg.connect(seeded_catalog_db, autocommit=True) as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM public.instituciones WHERE id = %s", (inst_id,))
 
 
 def test_canonical_materias_shared_across_exams_and_prerequisites(

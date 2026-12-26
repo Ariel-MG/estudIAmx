@@ -27,7 +27,6 @@ from estudiamx_api.schemas import (
     AspiranteProfile,
     AspiranteUpdate,
     AutopercepcionOut,
-    BloqueEstudioOut,
     CalendarioSemanalOut,
     CarreraOut,
     CerrarPracticaRequest,
@@ -88,6 +87,7 @@ from estudiamx_api.schemas import (
     SincronizarIntentosRequest,
     SincronizarIntentosResponse,
     TemaTaxonomiaOut,
+    parse_guia_practica,
 )
 from estudiamx_api.simulacros_ops import PostgresSimulacrosOpsMixin
 from estudiamx_api.study_ops import PostgresStudyOpsMixin
@@ -795,7 +795,7 @@ class PostgresAspiranteRepository(
 
             cur.execute(
                 """
-                SELECT id, nombre, orden
+                SELECT id, nombre, orden, descripcion
                 FROM public.secciones_teoricas
                 WHERE examen_id = %s
                 ORDER BY orden ASC
@@ -833,7 +833,7 @@ class PostgresAspiranteRepository(
 
             cur.execute(
                 """
-                SELECT id, nombre, descripcion, obligatorio
+                SELECT id, nombre, descripcion, obligatorio, guia_practica
                 FROM public.componentes_practicos
                 WHERE examen_id = %s
                 ORDER BY orden ASC, nombre ASC
@@ -846,6 +846,7 @@ class PostgresAspiranteRepository(
                     nombre=prow[1],
                     descripcion=prow[2],
                     obligatorio=bool(prow[3]),
+                    guia_practica=parse_guia_practica(prow[4]),
                 )
                 for prow in cur.fetchall()
             ]
@@ -855,6 +856,7 @@ class PostgresAspiranteRepository(
                 id=srow[0],
                 nombre=srow[1],
                 orden=int(srow[2]),
+                descripcion=srow[3] if srow[3] and str(srow[3]).strip() else None,
                 materias=materias_por_seccion.get(srow[0], []),
             )
             for srow in secciones_rows
@@ -963,11 +965,7 @@ class PostgresAspiranteRepository(
                 o.ventana_inicio,
                 o.ventana_fin,
                 o.fecha_examen_estimada,
-                EXISTS (
-                    SELECT 1
-                    FROM public.componentes_practicos cp
-                    WHERE cp.examen_id = c.examen_id
-                ) AS tiene_practicos
+                c.examen_id
             FROM public.objetivos_admision o
             INNER JOIN public.carreras c ON c.id = o.carrera_id
             INNER JOIN public.areas_divisiones a ON a.id = c.area_id
@@ -980,6 +978,29 @@ class PostgresAspiranteRepository(
             (aspirante_id,),
         )
         obj_rows = cur.fetchall()
+        examen_ids = list({row[10] for row in obj_rows})
+        practicos_by_examen: dict[UUID, list[ComponentePracticoOut]] = {}
+        if examen_ids:
+            cur.execute(
+                """
+                SELECT examen_id, id, nombre, descripcion, obligatorio, guia_practica
+                FROM public.componentes_practicos
+                WHERE examen_id = ANY(%s::uuid[])
+                ORDER BY orden ASC, nombre ASC
+                """,
+                (examen_ids,),
+            )
+            for prow in cur.fetchall():
+                practicos_by_examen.setdefault(prow[0], []).append(
+                    ComponentePracticoOut(
+                        id=prow[1],
+                        nombre=prow[2],
+                        descripcion=prow[3],
+                        obligatorio=bool(prow[4]),
+                        guia_practica=parse_guia_practica(prow[5]),
+                    )
+                )
+
         objetivos = [
             ObjetivoAdmisionOut(
                 id=row[0],
@@ -992,10 +1013,20 @@ class PostgresAspiranteRepository(
                 ventana_inicio=row[7],
                 ventana_fin=row[8],
                 fecha_examen_estimada=row[9],
+                componentes_practicos=practicos_by_examen.get(row[10], []),
             )
             for row in obj_rows
         ]
-        tiene_practicos = any(bool(row[10]) and row[6] == "activo" for row in obj_rows)
+        componentes_practicos_activos: list[ComponentePracticoOut] = []
+        seen_cp_ids: set[UUID] = set()
+        for obj in objetivos:
+            if obj.estado != "activo":
+                continue
+            for cp in obj.componentes_practicos:
+                if cp.id not in seen_cp_ids:
+                    seen_cp_ids.add(cp.id)
+                    componentes_practicos_activos.append(cp)
+        tiene_practicos = len(componentes_practicos_activos) > 0
 
         cur.execute(
             """
@@ -1043,6 +1074,7 @@ class PostgresAspiranteRepository(
             ),
             contexto_abierto=ent_row[3] if ent_row else None,
             tiene_componentes_practicos=tiene_practicos,
+            componentes_practicos=componentes_practicos_activos,
             objetivos=objetivos,
             disponibilidad=disponibilidad,
             autopercepcion=autopercepcion,
@@ -1544,37 +1576,7 @@ class PostgresAspiranteRepository(
             return None
 
         cal_id = cal_row[0]
-        cur.execute(
-            """
-            SELECT
-                id, fecha, dia_semana, orden, tipo, protegido, duracion_minutos,
-                estado, objetivo_id, materia_id, tema_id, componente_practico_id,
-                titulo, subtitulo
-            FROM public.bloques_estudio
-            WHERE calendario_id = %s
-            ORDER BY fecha ASC, orden ASC
-            """,
-            (cal_id,),
-        )
-        bloques = [
-            BloqueEstudioOut(
-                id=r[0],
-                fecha=r[1],
-                dia_semana=int(r[2]),
-                orden=int(r[3]),
-                tipo=r[4],
-                protegido=bool(r[5]),
-                duracion_minutos=int(r[6]),
-                estado=r[7],
-                objetivo_id=r[8],
-                materia_id=r[9],
-                tema_id=r[10],
-                componente_practico_id=r[11],
-                titulo=r[12],
-                subtitulo=r[13],
-            )
-            for r in cur.fetchall()
-        ]
+        calendario = self._load_calendario_by_id(cur, cal_id)
 
         return PlanConCalendarioResponse(
             plan=PlanEstudioOut(
@@ -1586,12 +1588,7 @@ class PostgresAspiranteRepository(
                 fases=[FasePlanOut.model_validate(f) for f in (plan_row[5] or [])],
                 reparto_objetivos=RepartoObjetivosOut.model_validate(plan_row[6] or {}),
             ),
-            calendario=CalendarioSemanalOut(
-                id=cal_id,
-                semana_inicio=cal_row[1],
-                resumen_ajuste=cal_row[2],
-                bloques=bloques,
-            ),
+            calendario=calendario,
         )
 
     def get_plan_y_calendario(self, aspirante_id: UUID) -> PlanConCalendarioResponse | None:

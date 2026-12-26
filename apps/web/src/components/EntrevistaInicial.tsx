@@ -5,6 +5,7 @@ import { ApiClient, TemaPreferido } from '../types/auth';
 import {
   AreaCatalogo,
   CarreraCatalogo,
+  ComponentePracticoCatalogo,
   InstitucionCatalogo,
   MateriaTaxonomiaCatalogo,
 } from '../types/catalogo';
@@ -165,6 +166,9 @@ export function EntrevistaInicial({
 
   const [objetivos, setObjetivos] = useState<ObjetivoAdmisionItem[]>([]);
   const [tienePracticos, setTienePracticos] = useState(false);
+  const [initialComponentesPracticos, setInitialComponentesPracticos] = useState<
+    ComponentePracticoCatalogo[]
+  >([]);
   const [cuotaPracticaMin, setCuotaPracticaMin] = useState<number>(120);
   const [disponibilidad, setDisponibilidad] = useState<DisponibilidadRanura[]>(() =>
     buildDefaultDisponibilidad([]),
@@ -209,8 +213,15 @@ export function EntrevistaInicial({
 
       initialPracticosRef.current = entrevista.tiene_componentes_practicos;
       initialCarrerasRef.current = new Set(entrevista.objetivos.map((o) => o.carrera_id));
-      practicosByCarreraRef.current = {};
+      const initialMap: Record<string, boolean> = {};
+      for (const obj of entrevista.objetivos) {
+        if (obj.componentes_practicos !== undefined) {
+          initialMap[obj.carrera_id] = obj.componentes_practicos.length > 0;
+        }
+      }
+      practicosByCarreraRef.current = initialMap;
       setObjetivos(entrevista.objetivos);
+      setInitialComponentesPracticos(entrevista.componentes_practicos ?? []);
       setTienePracticos(entrevista.tiene_componentes_practicos);
       setCuotaPracticaMin(
         entrevista.cuota_practica_semanal_min > 0
@@ -325,12 +336,15 @@ export function EntrevistaInicial({
   );
 
   const recalcTienePracticos = useCallback((nextObjetivos: ObjetivoAdmisionItem[]) => {
-    if (nextObjetivos.length === 0) {
+    const active = nextObjetivos.filter((o) => o.estado === 'activo');
+    if (active.length === 0) {
       setTienePracticos(false);
       return;
     }
-    const knownPracticos = nextObjetivos.some(
-      (o) => practicosByCarreraRef.current[o.carrera_id] === true,
+    const knownPracticos = active.some(
+      (o) =>
+        (o.componentes_practicos && o.componentes_practicos.length > 0) ||
+        practicosByCarreraRef.current[o.carrera_id] === true,
     );
     if (knownPracticos) {
       setTienePracticos(true);
@@ -338,13 +352,37 @@ export function EntrevistaInicial({
     }
     const hasInitialUntracked =
       initialPracticosRef.current &&
-      nextObjetivos.some(
+      active.some(
         (o) =>
           initialCarrerasRef.current.has(o.carrera_id) &&
+          o.componentes_practicos === undefined &&
           practicosByCarreraRef.current[o.carrera_id] === undefined,
       );
     setTienePracticos(hasInitialUntracked);
   }, []);
+
+  const componentesPracticosActivos = useMemo(() => {
+    const seen = new Set<string>();
+    const list: ComponentePracticoCatalogo[] = [];
+    let anyObjectiveHasExplicitList = false;
+    for (const obj of objetivos) {
+      if (obj.estado !== 'activo') continue;
+      if (obj.componentes_practicos !== undefined) {
+        anyObjectiveHasExplicitList = true;
+      }
+      for (const cp of obj.componentes_practicos ?? []) {
+        if (!seen.has(cp.id)) {
+          seen.add(cp.id);
+          list.push(cp);
+        }
+      }
+    }
+    if (list.length > 0) return list;
+    if (tienePracticos && !anyObjectiveHasExplicitList) {
+      return initialComponentesPracticos;
+    }
+    return [];
+  }, [objetivos, tienePracticos, initialComponentesPracticos]);
 
   async function addSelectedCarreraAsObjetivo(): Promise<boolean> {
     if (!selectedCarreraId) return false;
@@ -361,8 +399,10 @@ export function EntrevistaInicial({
     setError(null);
     setAddingObjetivo(true);
     try {
+      let fetchedPracticos: ComponentePracticoCatalogo[] | undefined;
       try {
         const detalle = await apiClient.getExamenDetalle(accessToken, carrera.id);
+        fetchedPracticos = detalle.componentes_practicos;
         const hasPracticos = detalle.componentes_practicos.length > 0;
         practicosByCarreraRef.current[carrera.id] = hasPracticos;
         if (hasPracticos) {
@@ -387,6 +427,7 @@ export function EntrevistaInicial({
             ventana_inicio: DEFAULT_VENTANA_INICIO,
             ventana_fin: DEFAULT_VENTANA_FIN,
             fecha_examen_estimada: DEFAULT_FECHA_ESTIMADA,
+            componentes_practicos: fetchedPracticos,
           },
         ];
       });
@@ -849,6 +890,23 @@ export function EntrevistaInicial({
                       onIncrement={() => handleStepCuotaPractica(1)}
                       note={practicoNote}
                     />
+                    {componentesPracticosActivos.length > 0 && (
+                      <div className="practical-quota-summary">
+                        <p className="caption">
+                          Este tiempo protegido cubre los siguientes Componentes prácticos:
+                        </p>
+                        <ul className="practical-quota-list">
+                          {componentesPracticosActivos.map((cp) => (
+                            <li key={cp.id} className="practical-quota-item">
+                              <strong>{cp.nombre}</strong>
+                              {cp.descripcion.trim() && (
+                                <p className="small muted">{cp.descripcion}</p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 );
               })()}

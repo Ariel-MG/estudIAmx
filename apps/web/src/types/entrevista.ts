@@ -1,3 +1,5 @@
+import { ComponentePracticoCatalogo } from './catalogo';
+
 export type PrioridadObjetivo = 'principal' | 'secundario';
 export type EstadoObjetivo = 'activo' | 'pausado' | 'presentado' | 'retirado';
 export type TipoRanura = 'corta' | 'larga';
@@ -14,6 +16,7 @@ export interface ObjetivoAdmisionItem {
   ventana_inicio: string | null;
   ventana_fin: string | null;
   fecha_examen_estimada: string | null;
+  componentes_practicos?: ComponentePracticoCatalogo[];
 }
 
 export interface DisponibilidadRanura {
@@ -35,6 +38,7 @@ export interface EntrevistaResponse {
   promedio_bachillerato: number | null;
   contexto_abierto: string | null;
   tiene_componentes_practicos: boolean;
+  componentes_practicos?: ComponentePracticoCatalogo[];
   objetivos: ObjetivoAdmisionItem[];
   disponibilidad: DisponibilidadRanura[];
   autopercepcion: AutopercepcionMateriaItem[];

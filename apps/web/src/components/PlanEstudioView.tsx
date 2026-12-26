@@ -10,6 +10,7 @@ import {
   PlanCalendarioResponse,
   TipoBloqueEstudio,
 } from '../types/plan';
+import { GuiaPracticaDetail, hasGuiaPracticaContent } from './GuiaPracticaDetail';
 import { PatronesAjustesPanel } from './PatronesAjustesPanel';
 
 interface PlanEstudioViewProps {
@@ -83,6 +84,10 @@ function BlockCard({
 }: BlockCardProps) {
   const estadoInfo = ESTADO_BLOQUE_MAP[bloque.estado];
   const isMoving = movingId === bloque.id;
+  const [guideOpen, setGuideOpen] = useState(false);
+  const guidePanelId = useId();
+  const hasGuia = hasGuiaPracticaContent(bloque.guia_practica);
+  const cpDescripcion = bloque.componente_practico_descripcion?.trim() || null;
 
   const inner = (
     <div className="cal-block-row">
@@ -97,6 +102,20 @@ function BlockCard({
           <span>{bloque.duracion_minutos} min</span>
           {bloque.subtitulo ? <span> · {bloque.subtitulo}</span> : null}
         </p>
+        {cpDescripcion && <p className="cal-block-desc small muted">{cpDescripcion}</p>}
+        {hasGuia && (
+          <div className="cal-guide-trigger-row">
+            <button
+              type="button"
+              className="btn text cal-guide-toggle"
+              aria-expanded={guideOpen}
+              aria-controls={guidePanelId}
+              onClick={() => setGuideOpen((prev) => !prev)}
+            >
+              {guideOpen ? 'Ocultar guía del bloque' : 'Qué hacer en este bloque'}
+            </button>
+          </div>
+        )}
       </div>
 
       {bloque.estado === 'planeado' && (
@@ -128,6 +147,12 @@ function BlockCard({
           >
             Marcar completado
           </button>
+        </div>
+      )}
+
+      {hasGuia && guideOpen && (
+        <div id={guidePanelId} className="cal-guide-panel">
+          <GuiaPracticaDetail guia={bloque.guia_practica!} />
         </div>
       )}
 

@@ -36,6 +36,7 @@ MIGRATIONS = [
     MIGRATIONS_DIR / "0003_seed_catalogo_oficial_mvp.sql",
     MIGRATIONS_DIR / "0004_entrevista_objetivos_admision.sql",
     MIGRATIONS_DIR / "0007_plan_estudio_calendario.sql",
+    MIGRATIONS_DIR / "0017_guias_componentes_practicos_inbal.sql",
 ]
 
 SUPABASE_AUTH_SHIM_SQL = """
@@ -445,7 +446,76 @@ def test_e2e_entrevista_auto_generates_plan_and_calendario(
     assert body["plan"]["reparto_objetivos"]["porcentaje_principal"] == 75
     assert body["plan"]["reparto_objetivos"]["porcentaje_secundario"] == 25
     assert len(body["calendario"]["bloques"]) >= 4
-    assert any(b["tipo"] == "componente_practico" and b["protegido"] for b in body["calendario"]["bloques"])
+    practicos = [b for b in body["calendario"]["bloques"] if b["tipo"] == "componente_practico"]
+    assert practicos and all(b["protegido"] for b in practicos)
+    for b in practicos:
+        assert b["componente_practico_id"] is not None
+        assert b.get("componente_practico_descripcion")
+        guia = b.get("guia_practica")
+        assert guia is not None
+        assert guia["entregable"]
+        assert len(guia["acciones_bloque"]) >= 2
+        assert len(guia["criterios_basicos"]) >= 2
+
+    teoricos = [b for b in body["calendario"]["bloques"] if b["tipo"] != "componente_practico"]
+    assert teoricos
+    for b in teoricos:
+        assert b.get("componente_practico_descripcion") is None
+        assert b.get("guia_practica") is None
+
+    # Resolución dinámica en vivo sin regenerar el Plan de estudio:
+    # si cambia componentes_practicos en catálogo, GET /api/v1/plan y mover_bloque lo reflejan al instante.
+    target_bloque = practicos[0]
+    target_cp_id = target_bloque["componente_practico_id"]
+    with psycopg.connect(migrated_plan_db, autocommit=True) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT descripcion, guia_practica FROM public.componentes_practicos WHERE id = %s",
+            (target_cp_id,),
+        )
+        orig_desc, orig_guia = cur.fetchone()
+        cur.execute(
+            """
+            UPDATE public.componentes_practicos
+            SET descripcion = 'Descripción actualizada en vivo.',
+                guia_practica = NULL
+            WHERE id = %s
+            """,
+            (target_cp_id,),
+        )
+    try:
+        live_resp = plan_client.get("/api/v1/plan", headers=headers_a)
+        assert live_resp.status_code == 200
+        live_bloque = next(
+            b for b in live_resp.json()["calendario"]["bloques"] if b["id"] == target_bloque["id"]
+        )
+        assert live_bloque["componente_practico_descripcion"] == "Descripción actualizada en vivo."
+        assert live_bloque["guia_practica"] is None
+
+        # Mover bloque también resuelve descripción/guía dinámicamente
+        move_resp = plan_client.post(
+            f"/api/v1/calendario/bloques/{target_bloque['id']}/mover",
+            headers=headers_a,
+            json={
+                "fecha_destino": target_bloque["fecha"],
+                "dia_semana_destino": target_bloque["dia_semana"],
+            },
+        )
+        assert move_resp.status_code == 200
+        moved_bloque = next(
+            b for b in move_resp.json()["bloques"] if b["id"] == target_bloque["id"]
+        )
+        assert moved_bloque["componente_practico_descripcion"] == "Descripción actualizada en vivo."
+        assert moved_bloque["guia_practica"] is None
+    finally:
+        with psycopg.connect(migrated_plan_db, autocommit=True) as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE public.componentes_practicos
+                SET descripcion = %s, guia_practica = %s
+                WHERE id = %s
+                """,
+                (orig_desc, psycopg.types.json.Jsonb(orig_guia) if orig_guia is not None else None, target_cp_id),
+            )
 
     # POST /api/v1/plan/regenerar regenera limpiamente
     regen_resp = plan_client.post("/api/v1/plan/regenerar", headers=headers_a)

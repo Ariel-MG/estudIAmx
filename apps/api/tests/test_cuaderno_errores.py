@@ -33,6 +33,7 @@ MIGRATIONS = [
     MIGRATIONS_DIR / "0008_sesiones_diagnostico_puntos_control.sql",
     MIGRATIONS_DIR / "0009_practica_intentos_cuarentena.sql",
     MIGRATIONS_DIR / "0010_cuaderno_errores.sql",
+    MIGRATIONS_DIR / "0017_guias_componentes_practicos_inbal.sql",
 ]
 
 SUPABASE_AUTH_SHIM_SQL = """

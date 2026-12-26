@@ -71,7 +71,34 @@ class SeccionTeoricaOut(BaseModel):
     id: UUID
     nombre: str
     orden: int
+    descripcion: str | None = None
     materias: list[SeccionMateriaOut]
+
+
+class GuiaPracticaOut(BaseModel):
+    entregable: str
+    acciones_bloque: list[str] = Field(default_factory=list)
+    criterios_basicos: list[str] = Field(default_factory=list)
+    nota_convocatoria: str | None = None
+
+
+def parse_guia_practica(raw: Any) -> GuiaPracticaOut | None:
+    """Convierte un jsonb de guia_practica en GuiaPracticaOut o None si está vacío."""
+    if not isinstance(raw, dict) or not raw:
+        return None
+    entregable = str(raw.get("entregable") or "").strip()
+    acciones = [str(item).strip() for item in (raw.get("acciones_bloque") or []) if str(item).strip()]
+    criterios = [str(item).strip() for item in (raw.get("criterios_basicos") or []) if str(item).strip()]
+    nota_raw = raw.get("nota_convocatoria")
+    nota = str(nota_raw).strip() if nota_raw is not None and str(nota_raw).strip() else None
+    if not entregable and not acciones and not criterios and not nota:
+        return None
+    return GuiaPracticaOut(
+        entregable=entregable,
+        acciones_bloque=acciones,
+        criterios_basicos=criterios,
+        nota_convocatoria=nota,
+    )
 
 
 class ComponentePracticoOut(BaseModel):
@@ -79,6 +106,7 @@ class ComponentePracticoOut(BaseModel):
     nombre: str
     descripcion: str
     obligatorio: bool
+    guia_practica: GuiaPracticaOut | None = None
 
 
 class ExamenDetalleOut(BaseModel):
@@ -179,6 +207,7 @@ class ObjetivoAdmisionOut(BaseModel):
     ventana_inicio: date | None = None
     ventana_fin: date | None = None
     fecha_examen_estimada: date | None = None
+    componentes_practicos: list[ComponentePracticoOut] = Field(default_factory=list)
 
 
 class DisponibilidadOut(BaseModel):
@@ -200,6 +229,7 @@ class EntrevistaResponse(BaseModel):
     promedio_bachillerato: float | None = None
     contexto_abierto: str | None = None
     tiene_componentes_practicos: bool = False
+    componentes_practicos: list[ComponentePracticoOut] = Field(default_factory=list)
     objetivos: list[ObjetivoAdmisionOut] = Field(default_factory=list)
     disponibilidad: list[DisponibilidadOut] = Field(default_factory=list)
     autopercepcion: list[AutopercepcionOut] = Field(default_factory=list)
@@ -258,6 +288,8 @@ class BloqueEstudioOut(BaseModel):
     componente_practico_id: UUID | None = None
     titulo: str
     subtitulo: str | None = None
+    componente_practico_descripcion: str | None = None
+    guia_practica: GuiaPracticaOut | None = None
 
 
 class CalendarioSemanalOut(BaseModel):

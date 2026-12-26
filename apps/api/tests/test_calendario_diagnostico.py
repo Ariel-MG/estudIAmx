@@ -388,6 +388,8 @@ def test_e2e_ticket06_and_ticket08_and_rls(
     )
     assert comp_resp.status_code == 200
     assert comp_resp.json()["bloque"]["estado"] == "completado"
+    assert comp_resp.json()["bloque"]["componente_practico_descripcion"]
+    assert comp_resp.json()["bloque"]["guia_practica"] is not None
     assert comp_resp.json()["sesion"]["tipo"] == "componente_practico"
 
     # 3. Sesión de estudio libre: sugiere bloque coincidente y luego lo marca completado

@@ -36,10 +36,24 @@ from estudiamx_api.schemas import (
     SesionLibreRequest,
     SesionLibreResponse,
     TemaDiagnosticoResultadoOut,
+    parse_guia_practica,
 )
+
+_BLOQUE_SELECT_FROM = """
+    SELECT
+        b.id, b.fecha, b.dia_semana, b.orden, b.tipo, b.protegido, b.duracion_minutos,
+        b.estado, b.objetivo_id, b.materia_id, b.tema_id, b.componente_practico_id,
+        b.titulo, b.subtitulo,
+        cp.descripcion AS componente_practico_descripcion,
+        cp.guia_practica AS guia_practica
+    FROM public.bloques_estudio b
+    LEFT JOIN public.componentes_practicos cp ON cp.id = b.componente_practico_id
+"""
 
 
 def _row_to_bloque(row: tuple) -> BloqueEstudioOut:
+    cp_desc = row[14] if len(row) > 14 and row[14] and str(row[14]).strip() else None
+    guia = parse_guia_practica(row[15]) if len(row) > 15 else None
     return BloqueEstudioOut(
         id=row[0],
         fecha=row[1],
@@ -55,6 +69,8 @@ def _row_to_bloque(row: tuple) -> BloqueEstudioOut:
         componente_practico_id=row[11],
         titulo=row[12],
         subtitulo=row[13],
+        componente_practico_descripcion=cp_desc,
+        guia_practica=guia,
     )
 
 
@@ -76,6 +92,14 @@ class PostgresStudyOpsMixin:
 
     _pool: ConnectionPool
 
+    def _load_bloque_by_id(self, cur: psycopg.Cursor, bloque_id: UUID) -> BloqueEstudioOut | None:
+        cur.execute(
+            f"{_BLOQUE_SELECT_FROM} WHERE b.id = %s",
+            (bloque_id,),
+        )
+        row = cur.fetchone()
+        return _row_to_bloque(row) if row is not None else None
+
     def _load_calendario_by_id(self, cur: psycopg.Cursor, cal_id: UUID) -> CalendarioSemanalOut:
         cur.execute(
             "SELECT id, semana_inicio, resumen_ajuste FROM public.calendarios_semanales WHERE id = %s",
@@ -84,14 +108,10 @@ class PostgresStudyOpsMixin:
         cal_row = cur.fetchone()
         assert cal_row is not None
         cur.execute(
-            """
-            SELECT
-                id, fecha, dia_semana, orden, tipo, protegido, duracion_minutos,
-                estado, objetivo_id, materia_id, tema_id, componente_practico_id,
-                titulo, subtitulo
-            FROM public.bloques_estudio
-            WHERE calendario_id = %s
-            ORDER BY fecha ASC, orden ASC
+            f"""
+            {_BLOQUE_SELECT_FROM}
+            WHERE b.calendario_id = %s
+            ORDER BY b.fecha ASC, b.orden ASC
             """,
             (cal_id,),
         )
@@ -184,17 +204,15 @@ class PostgresStudyOpsMixin:
                     UPDATE public.bloques_estudio
                     SET estado = 'completado', updated_at = now()
                     WHERE id = %s AND aspirante_id = %s
-                    RETURNING
-                        id, fecha, dia_semana, orden, tipo, protegido, duracion_minutos,
-                        estado, objetivo_id, materia_id, tema_id, componente_practico_id,
-                        titulo, subtitulo
+                    RETURNING id
                     """,
                     (bloque_id, aspirante_id),
                 )
                 row = cur.fetchone()
                 if row is None:
                     return None
-                bloque = _row_to_bloque(row)
+                bloque = self._load_bloque_by_id(cur, row[0])
+                assert bloque is not None
 
                 tipo_sesion = (
                     "componente_practico"
@@ -243,24 +261,17 @@ class PostgresStudyOpsMixin:
                         UPDATE public.bloques_estudio
                         SET estado = 'completado', updated_at = now()
                         WHERE id = %s AND aspirante_id = %s
-                        RETURNING
-                            id, fecha, dia_semana, orden, tipo, protegido, duracion_minutos,
-                            estado, objetivo_id, materia_id, tema_id, componente_practico_id,
-                            titulo, subtitulo
+                        RETURNING id
                         """,
                         (req.marcar_bloque_id, aspirante_id),
                     )
                     mrow = cur.fetchone()
                     if mrow is not None:
-                        bloque_marcado = _row_to_bloque(mrow)
+                        bloque_marcado = self._load_bloque_by_id(cur, mrow[0])
                 else:
                     cur.execute(
-                        """
-                        SELECT
-                            b.id, b.fecha, b.dia_semana, b.orden, b.tipo, b.protegido,
-                            b.duracion_minutos, b.estado, b.objetivo_id, b.materia_id,
-                            b.tema_id, b.componente_practico_id, b.titulo, b.subtitulo
-                        FROM public.bloques_estudio b
+                        f"""
+                        {_BLOQUE_SELECT_FROM}
                         INNER JOIN public.calendarios_semanales c ON c.id = b.calendario_id
                         WHERE b.aspirante_id = %s
                           AND b.tema_id = %s

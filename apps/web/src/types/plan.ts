@@ -1,3 +1,4 @@
+import { GuiaPracticaCatalogo } from './catalogo';
 import { ObjetivoAdmisionItem } from './entrevista';
 
 export type EstadoPlan = 'preliminar' | 'calibrado' | 'archivado';
@@ -51,6 +52,8 @@ export interface BloqueEstudio {
   componente_practico_id: string | null;
   titulo: string;
   subtitulo: string | null;
+  componente_practico_descripcion?: string | null;
+  guia_practica?: GuiaPracticaCatalogo | null;
 }
 
 export interface CalendarioSemanal {

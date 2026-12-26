@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 
 from estudiamx_api.config import Settings
 from estudiamx_api.main import create_app
+from estudiamx_api.practica import actualizar_dominio_con_intento
 from estudiamx_api.repository import PostgresAspiranteRepository
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -448,7 +449,7 @@ def test_e2e_repaso_diferido_no_se_mantiene_pendiente_y_fija_razon(
     assert patch_resp.status_code == 200
     assert patch_resp.json()["razon"] == "error_procedimiento"
 
-    # Hacer la entrada elegible (>=24h)
+    # Hacer la entrada elegible (>=24h) y fijar dominio previo > 0 para comprobar señal 0.0
     with psycopg.connect(migrated_wave7_db, autocommit=True) as conn, conn.cursor() as cur:
         cur.execute(
             """
@@ -458,6 +459,14 @@ def test_e2e_repaso_diferido_no_se_mantiene_pendiente_y_fija_razon(
             WHERE id = %s
             """,
             (entrada_id,),
+        )
+        cur.execute(
+            """
+            UPDATE public.dominio_temas
+            SET nivel_dominio = 0.600, intentos_totales = 4, aciertos_totales = 3
+            WHERE aspirante_id = %s AND tema_id = %s
+            """,
+            (asp, TEMA_ALGEBRA),
         )
 
     repaso_init = wave7_client.post(
@@ -509,7 +518,10 @@ def test_e2e_repaso_diferido_no_se_mantiene_pendiente_y_fija_razon(
     assert entrada["razon"] == "no_sabia_concepto"
     assert entrada["es_elegible_ahora"] is False
 
-    # Verificar persistencia en public.intentos
+    # Verificar persistencia en public.intentos y actualización de dominio_temas con señal 0.0
+    expected_dominio = actualizar_dominio_con_intento(
+        dominio_actual=0.6, intentos_previos=4, es_correcto=False, atasco_tiempo=False
+    )
     with psycopg.connect(migrated_wave7_db) as conn, conn.cursor() as cur:
         cur.execute(
             """
@@ -520,17 +532,23 @@ def test_e2e_repaso_diferido_no_se_mantiene_pendiente_y_fija_razon(
             (asp, client_intento_id),
         )
         assert cur.fetchone() == ("repaso_errores", None, False, False)
+        cur.execute(
+            "SELECT nivel_dominio FROM public.dominio_temas WHERE aspirante_id = %s AND tema_id = %s",
+            (asp, TEMA_ALGEBRA),
+        )
+        assert float(cur.fetchone()[0]) == expected_dominio
 
-    # Cadena vacía se rechaza con 422
-    empty_resp = wave7_client.post(
-        "/api/v1/errores/repaso/responder",
-        headers=headers,
-        json={
-            "entrada_error_id": entrada_id,
-            "reactivo_id": item["reactivo"]["id"],
-            "client_intento_id": str(uuid4()),
-            "opcion_elegida": "",
-            "tiempo_activo_seg": 10,
-        },
-    )
-    assert empty_resp.status_code == 422
+    # Cadena vacía o solo espacios se rechaza con 422
+    for invalid_opt in ("", " "):
+        invalid_resp = wave7_client.post(
+            "/api/v1/errores/repaso/responder",
+            headers=headers,
+            json={
+                "entrada_error_id": entrada_id,
+                "reactivo_id": item["reactivo"]["id"],
+                "client_intento_id": str(uuid4()),
+                "opcion_elegida": invalid_opt,
+                "tiempo_activo_seg": 10,
+            },
+        )
+        assert invalid_resp.status_code == 422

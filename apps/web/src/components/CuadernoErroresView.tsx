@@ -15,7 +15,7 @@ import {
 } from '../types/errores';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
 import { PatronesAjustesPanel } from './PatronesAjustesPanel';
-import { ReactivoOpciones, estadoOpcionRevisada } from './ReactivoOpciones';
+import { ReactivoOpciones, estadoOpcionRevisada, feedbackNoSe } from './ReactivoOpciones';
 
 interface CuadernoErroresViewProps {
   accessToken: string;
@@ -37,8 +37,12 @@ export function CuadernoErroresView({
   const [repasoQueue, setRepasoQueue] = useState<IniciarRepasoErroresResponse | null>(null);
   const [repasoIdx, setRepasoIdx] = useState(0);
   const [selectedClave, setSelectedClave] = useState('');
-  const [answeredWithNoSe, setAnsweredWithNoSe] = useState(false);
-  const [repasoFeedback, setRepasoFeedback] = useState<ResponderRepasoErrorResponse | null>(null);
+  const [repasoRevision, setRepasoRevision] = useState<{
+    opcionElegida: string | null;
+    resultado: ResponderRepasoErrorResponse;
+  } | null>(null);
+  const repasoFeedback = repasoRevision?.resultado ?? null;
+  const answeredWithNoSe = repasoRevision?.opcionElegida === null;
   const [showSteps, setShowSteps] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -134,8 +138,7 @@ export function CuadernoErroresView({
       setRepasoQueue(queue);
       setRepasoIdx(0);
       setSelectedClave('');
-      setAnsweredWithNoSe(false);
-      setRepasoFeedback(null);
+      setRepasoRevision(null);
       setShowSteps(false);
       startRef.current = Date.now();
     } catch (err) {
@@ -165,8 +168,7 @@ export function CuadernoErroresView({
         opcion_elegida: opcionElegida,
         tiempo_activo_seg: tiempoSeg,
       });
-      setAnsweredWithNoSe(esNoSe);
-      setRepasoFeedback(res);
+      setRepasoRevision({ opcionElegida, resultado: res });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo registrar el intento.');
     } finally {
@@ -178,16 +180,14 @@ export function CuadernoErroresView({
     if (!repasoQueue) return;
     if (repasoIdx + 1 >= repasoQueue.items.length) {
       setRepasoQueue(null);
-      setAnsweredWithNoSe(false);
-      setRepasoFeedback(null);
+      setRepasoRevision(null);
       setNotice('Sesión de repaso finalizada.');
       void loadData(filters);
       return;
     }
     setRepasoIdx(repasoIdx + 1);
     setSelectedClave('');
-    setAnsweredWithNoSe(false);
-    setRepasoFeedback(null);
+    setRepasoRevision(null);
     setShowSteps(false);
     startRef.current = Date.now();
   }
@@ -257,8 +257,7 @@ export function CuadernoErroresView({
               className="btn"
               onClick={() => {
                 setRepasoQueue(null);
-                setAnsweredWithNoSe(false);
-                setRepasoFeedback(null);
+                setRepasoRevision(null);
                 void loadData(filters);
               }}
             >
@@ -311,7 +310,12 @@ export function CuadernoErroresView({
             onSeleccionar={setSelectedClave}
             deshabilitado={Boolean(repasoFeedback)}
             estadoDe={(clave) =>
-              estadoOpcionRevisada(clave, repasoFeedback, selectedClave, answeredWithNoSe)
+              estadoOpcionRevisada(
+                clave,
+                repasoRevision
+                  ? { ...repasoRevision.resultado, opcionElegida: repasoRevision.opcionElegida }
+                  : null,
+              )
             }
           />
 
@@ -367,7 +371,7 @@ export function CuadernoErroresView({
               <p>
                 <strong>
                   {answeredWithNoSe
-                    ? `Sin problema: quedó registrado para repasarlo. La respuesta correcta es ${repasoFeedback.respuesta_correcta}.`
+                    ? feedbackNoSe(repasoFeedback).titulo
                     : repasoFeedback.superada
                       ? 'Superada.'
                       : repasoFeedback.es_correcto
@@ -377,7 +381,7 @@ export function CuadernoErroresView({
                 <MathContent
                   text={
                     answeredWithNoSe
-                      ? repasoFeedback.explicacion_correcta_md
+                      ? feedbackNoSe(repasoFeedback).explicacion_md
                       : repasoFeedback.explicacion_elegida_md
                   }
                 />

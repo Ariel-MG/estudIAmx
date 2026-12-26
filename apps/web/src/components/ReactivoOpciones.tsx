@@ -7,20 +7,31 @@ export interface OpcionReactivo {
 
 export type EstadoOpcion = '' | 'correct' | 'incorrect';
 
-export function estadoOpcionRevisada(
-  clave: string,
-  revision: { es_correcto: boolean; respuesta_correcta: string } | null,
-  selectedClave: string,
-  answeredWithNoSe: boolean,
-): EstadoOpcion {
+export interface RevisionOpcion {
+  es_correcto: boolean;
+  respuesta_correcta: string;
+  opcionElegida: string | null;
+}
+
+export function estadoOpcionRevisada(clave: string, revision: RevisionOpcion | null): EstadoOpcion {
   if (!revision) return '';
-  if (answeredWithNoSe) {
+  if (revision.opcionElegida === null) {
     return clave === revision.respuesta_correcta ? 'correct' : '';
   }
-  if (clave === selectedClave) {
+  if (clave === revision.opcionElegida) {
     return revision.es_correcto ? 'correct' : 'incorrect';
   }
   return '';
+}
+
+export function feedbackNoSe(revision: {
+  respuesta_correcta: string;
+  explicacion_correcta_md: string;
+}): { titulo: string; explicacion_md: string } {
+  return {
+    titulo: `Sin problema: quedó registrado para repasarlo. La respuesta correcta es ${revision.respuesta_correcta}.`,
+    explicacion_md: revision.explicacion_correcta_md,
+  };
 }
 
 interface ReactivoOpcionesProps {

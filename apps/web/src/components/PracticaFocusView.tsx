@@ -27,7 +27,7 @@ import { FocusConfirmDialog } from './FocusConfirmDialog';
 import { MaiaHilo } from './MaiaHilo';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
 import { PausedSessionCard } from './PausedSessionCard';
-import { ReactivoOpciones, estadoOpcionRevisada } from './ReactivoOpciones';
+import { ReactivoOpciones, estadoOpcionRevisada, feedbackNoSe } from './ReactivoOpciones';
 import { contextoReactivoRevisado } from '../services/maiaContextos';
 
 interface PracticaFocusViewProps {
@@ -56,8 +56,12 @@ export function PracticaFocusView({
   const [pausedSnapshot, setPausedSnapshot] = useState<ActivePracticeSnapshot | null>(null);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedClave, setSelectedClave] = useState('');
-  const [answeredWithNoSe, setAnsweredWithNoSe] = useState(false);
-  const [feedback, setFeedback] = useState<RegistrarIntentoResponse | null>(null);
+  const [revision, setRevision] = useState<{
+    opcionElegida: string | null;
+    resultado: RegistrarIntentoResponse;
+  } | null>(null);
+  const feedback = revision?.resultado ?? null;
+  const answeredWithNoSe = revision?.opcionElegida === null;
   const [queuedNotice, setQueuedNotice] = useState<string | null>(null);
   const [showSteps, setShowSteps] = useState(false);
 
@@ -189,9 +193,8 @@ export function PracticaFocusView({
       setSummaryNotice(null);
       setQueuedNotice(null);
       setReportNotice(null);
-      setFeedback(null);
+      setRevision(null);
       setSelectedClave('');
-      setAnsweredWithNoSe(false);
       setShowSteps(false);
       setShowReportForm(false);
       setShowFicha(false);
@@ -259,9 +262,8 @@ export function PracticaFocusView({
     focusPausedPendingRef.current = true;
     setPausedSnapshot(snap);
     setSession(null);
-    setFeedback(null);
+    setRevision(null);
     setSelectedClave('');
-    setAnsweredWithNoSe(false);
     setQueuedNotice(null);
     setShowSteps(false);
     setShowReportForm(false);
@@ -279,8 +281,7 @@ export function PracticaFocusView({
     setCurrentIdx(nextIdx);
     setPausedSnapshot(null);
     setSelectedClave('');
-    setAnsweredWithNoSe(false);
-    setFeedback(null);
+    setRevision(null);
     setQueuedNotice(null);
     setShowSteps(false);
     setShowReportForm(false);
@@ -304,9 +305,8 @@ export function PracticaFocusView({
         focus.closeGuard();
         setPausedSnapshot(null);
         setSession(null);
-        setFeedback(null);
+        setRevision(null);
         setSelectedClave('');
-        setAnsweredWithNoSe(false);
         setShowFicha(false);
         setBusy(false);
         setSummaryNotice(
@@ -375,8 +375,7 @@ export function PracticaFocusView({
           tiempo_activo_seg: tiempoActivoSeg,
         },
       );
-      setAnsweredWithNoSe(esNoSe);
-      setFeedback(res);
+      setRevision({ opcionElegida, resultado: res });
       if (esNoSe) {
         setSelectedRazon('no_sabia_concepto');
         setErrorTagSaved(true);
@@ -415,8 +414,7 @@ export function PracticaFocusView({
     const nextIdx = currentIdx + 1;
     setCurrentIdx(nextIdx);
     setSelectedClave('');
-    setAnsweredWithNoSe(false);
-    setFeedback(null);
+    setRevision(null);
     setQueuedNotice(null);
     setShowSteps(false);
     setShowReportForm(false);
@@ -601,7 +599,12 @@ export function PracticaFocusView({
             onSeleccionar={setSelectedClave}
             deshabilitado={canAdvance}
             estadoDe={(clave) =>
-              estadoOpcionRevisada(clave, feedback, selectedClave, answeredWithNoSe)
+              estadoOpcionRevisada(
+                clave,
+                revision
+                  ? { ...revision.resultado, opcionElegida: revision.opcionElegida }
+                  : null,
+              )
             }
           />
 
@@ -663,7 +666,7 @@ export function PracticaFocusView({
               <p>
                 <strong>
                   {answeredWithNoSe
-                    ? `Sin problema: quedó registrado para repasarlo. La respuesta correcta es ${feedback.respuesta_correcta}.`
+                    ? feedbackNoSe(feedback).titulo
                     : feedback.es_correcto
                       ? 'Correcto.'
                       : 'Revisa este procedimiento.'}
@@ -671,7 +674,7 @@ export function PracticaFocusView({
                 <MathContent
                   text={
                     answeredWithNoSe
-                      ? feedback.explicacion_correcta_md
+                      ? feedbackNoSe(feedback).explicacion_md
                       : feedback.explicacion_elegida_md
                   }
                 />
@@ -685,7 +688,7 @@ export function PracticaFocusView({
             </div>
           )}
 
-          {feedback && (
+          {revision && (
             <MaiaHilo
               key={reactivo.id}
               accessToken={accessToken}
@@ -693,8 +696,8 @@ export function PracticaFocusView({
               contexto={contextoReactivoRevisado(
                 reactivo,
                 ficha?.tema_nombre ?? reactivo.estilo_etiqueta ?? 'Reactivo',
-                answeredWithNoSe ? null : selectedClave,
-                feedback,
+                revision.opcionElegida,
+                revision.resultado,
               )}
             />
           )}

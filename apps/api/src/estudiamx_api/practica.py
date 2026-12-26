@@ -115,8 +115,7 @@ def normalizar_opcion_elegida(opcion: str | None) -> str | None:
     """Normaliza el inciso elegido a mayúsculas o devuelve None cuando es 'No sé'."""
     if opcion is None:
         return None
-    limpia = opcion.strip().upper()
-    return limpia or None
+    return opcion.strip().upper()
 
 
 def razon_automatica_error(*, opcion_elegida: str | None, atasco_tiempo: bool) -> str | None:

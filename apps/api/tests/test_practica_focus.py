@@ -550,18 +550,19 @@ def test_e2e_practica_no_se_online_idempotencia_sobrescritura_y_sync_offline(
     assert dup_body["explicacion_elegida_md"] == ""
     assert dup_body["entrada_error_id"] == pre_error_id
 
-    # 3. Cadena vacía debe seguir rechazándose con 422
-    empty_resp = wave6_client.post(
-        f"/api/v1/practica/{sesion_id}/intentos",
-        headers=headers,
-        json={
-            "client_intento_id": str(uuid4()),
-            "reactivo_id": r1["id"],
-            "opcion_elegida": "",
-            "tiempo_activo_seg": 15,
-        },
-    )
-    assert empty_resp.status_code == 422
+    # 3. Cadena vacía o solo espacios debe rechazarse con 422 (no interpretarse como "No sé")
+    for invalid_opt in ("", "  "):
+        invalid_resp = wave6_client.post(
+            f"/api/v1/practica/{sesion_id}/intentos",
+            headers=headers,
+            json={
+                "client_intento_id": str(uuid4()),
+                "reactivo_id": r1["id"],
+                "opcion_elegida": invalid_opt,
+                "tiempo_activo_seg": 15,
+            },
+        )
+        assert invalid_resp.status_code == 422
 
     # 4. Sincronización offline con opcion_elegida=None (1 duplicado + 1 nuevo)
     client_no_se_1 = str(uuid4())

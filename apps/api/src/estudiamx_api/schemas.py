@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+OpcionElegida = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2)]
 
 TemaPreferido = Literal["claro", "oscuro"]
 DatabaseHealthStatus = Literal["ok", "error", "unconfigured"]
@@ -557,7 +559,7 @@ class IntentoPracticaRequest(BaseModel):
 
     client_intento_id: UUID
     reactivo_id: UUID
-    opcion_elegida: str | None = Field(default=None, min_length=1, max_length=2)
+    opcion_elegida: OpcionElegida | None = None
     tiempo_activo_seg: int = Field(default=0, ge=0, le=3600)
 
 
@@ -581,7 +583,7 @@ class IntentoSincronizacionItem(BaseModel):
     practica_sesion_id: UUID | None = None
     client_intento_id: UUID
     reactivo_id: UUID
-    opcion_elegida: str | None = Field(default=None, min_length=1, max_length=2)
+    opcion_elegida: OpcionElegida | None = None
     tiempo_activo_seg: int = Field(default=0, ge=0, le=3600)
 
 
@@ -692,7 +694,7 @@ class ResponderRepasoErrorRequest(BaseModel):
     entrada_error_id: UUID
     reactivo_id: UUID
     client_intento_id: UUID
-    opcion_elegida: str | None = Field(default=None, min_length=1, max_length=2)
+    opcion_elegida: OpcionElegida | None = None
     tiempo_activo_seg: int = Field(default=0, ge=0, le=3600)
 
 

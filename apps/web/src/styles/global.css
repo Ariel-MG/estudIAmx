@@ -1733,9 +1733,9 @@ svg {
 }
 
 .cal-guide-toggle {
-  min-height: 36px;
-  padding: var(--space-4) var(--space-8);
-  margin-inline-start: calc(var(--space-8) * -1);
+  min-height: var(--tap-target);
+  padding: var(--space-8) var(--space-16);
+  margin-inline-start: calc(var(--space-16) * -1);
   font-size: var(--type-bodySmall-size);
 }
 

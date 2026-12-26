@@ -50,7 +50,7 @@ SET guia_practica = jsonb_build_object(
         'Se distinguen luces, sombras propias y sombras proyectadas con variedad de trazo.'
     ),
     'nota_convocatoria',
-    'Verifica en la convocatoria anual vigente los materiales permitidos, formato de papel y duración de la prueba de taller práctico.'
+    'Verifica en la convocatoria anual vigente los materiales permitidos, formato de papel y duración del taller práctico.'
 )
 WHERE id = '60000000-0000-4000-8000-000000000002';
 

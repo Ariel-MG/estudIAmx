@@ -52,8 +52,8 @@ _BLOQUE_SELECT_FROM = """
 
 
 def _row_to_bloque(row: tuple) -> BloqueEstudioOut:
-    cp_desc = row[14] if len(row) > 14 and row[14] and str(row[14]).strip() else None
-    guia = parse_guia_practica(row[15]) if len(row) > 15 else None
+    cp_desc = row[14] if row[14] and str(row[14]).strip() else None
+    guia = parse_guia_practica(row[15])
     return BloqueEstudioOut(
         id=row[0],
         fecha=row[1],

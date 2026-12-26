@@ -165,7 +165,7 @@ export function EntrevistaInicial({
   const [addingObjetivo, setAddingObjetivo] = useState(false);
 
   const [objetivos, setObjetivos] = useState<ObjetivoAdmisionItem[]>([]);
-  const [tienePracticos, setTienePracticos] = useState(false);
+  const [initialTienePracticos, setInitialTienePracticos] = useState(false);
   const [initialComponentesPracticos, setInitialComponentesPracticos] = useState<
     ComponentePracticoCatalogo[]
   >([]);
@@ -181,9 +181,7 @@ export function EntrevistaInicial({
   const [contextoAbierto, setContextoAbierto] = useState<string>('');
 
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
-  const initialPracticosRef = useRef(false);
   const initialCarrerasRef = useRef<Set<string>>(new Set());
-  const practicosByCarreraRef = useRef<Record<string, boolean>>({});
   const instId = useId();
   const areaId = useId();
   const carreraId = useId();
@@ -211,18 +209,10 @@ export function EntrevistaInicial({
       resetCascadeSelections();
       setMaterias(matList);
 
-      initialPracticosRef.current = entrevista.tiene_componentes_practicos;
       initialCarrerasRef.current = new Set(entrevista.objetivos.map((o) => o.carrera_id));
-      const initialMap: Record<string, boolean> = {};
-      for (const obj of entrevista.objetivos) {
-        if (obj.componentes_practicos !== undefined) {
-          initialMap[obj.carrera_id] = obj.componentes_practicos.length > 0;
-        }
-      }
-      practicosByCarreraRef.current = initialMap;
       setObjetivos(entrevista.objetivos);
+      setInitialTienePracticos(entrevista.tiene_componentes_practicos);
       setInitialComponentesPracticos(entrevista.componentes_practicos ?? []);
-      setTienePracticos(entrevista.tiene_componentes_practicos);
       setCuotaPracticaMin(
         entrevista.cuota_practica_semanal_min > 0
           ? entrevista.cuota_practica_semanal_min
@@ -335,54 +325,38 @@ export function EntrevistaInicial({
     [activeObjetivosCount, commitStep],
   );
 
-  const recalcTienePracticos = useCallback((nextObjetivos: ObjetivoAdmisionItem[]) => {
-    const active = nextObjetivos.filter((o) => o.estado === 'activo');
-    if (active.length === 0) {
-      setTienePracticos(false);
-      return;
-    }
-    const knownPracticos = active.some(
-      (o) =>
-        (o.componentes_practicos && o.componentes_practicos.length > 0) ||
-        practicosByCarreraRef.current[o.carrera_id] === true,
-    );
-    if (knownPracticos) {
-      setTienePracticos(true);
-      return;
-    }
-    const hasInitialUntracked =
-      initialPracticosRef.current &&
-      active.some(
-        (o) =>
-          initialCarrerasRef.current.has(o.carrera_id) &&
-          o.componentes_practicos === undefined &&
-          practicosByCarreraRef.current[o.carrera_id] === undefined,
-      );
-    setTienePracticos(hasInitialUntracked);
-  }, []);
-
-  const componentesPracticosActivos = useMemo(() => {
+  const { tienePracticos, componentesPracticosActivos } = useMemo(() => {
+    const active = objetivos.filter((o) => o.estado === 'activo');
     const seen = new Set<string>();
     const list: ComponentePracticoCatalogo[] = [];
-    let anyObjectiveHasExplicitList = false;
-    for (const obj of objetivos) {
-      if (obj.estado !== 'activo') continue;
-      if (obj.componentes_practicos !== undefined) {
-        anyObjectiveHasExplicitList = true;
+    let hasInitialUntracked = false;
+
+    for (const obj of active) {
+      if (obj.componentes_practicos === undefined) {
+        if (initialTienePracticos && initialCarrerasRef.current.has(obj.carrera_id)) {
+          hasInitialUntracked = true;
+        }
+        continue;
       }
-      for (const cp of obj.componentes_practicos ?? []) {
+      for (const cp of obj.componentes_practicos) {
         if (!seen.has(cp.id)) {
           seen.add(cp.id);
           list.push(cp);
         }
       }
     }
-    if (list.length > 0) return list;
-    if (tienePracticos && !anyObjectiveHasExplicitList) {
-      return initialComponentesPracticos;
+
+    if (list.length > 0) {
+      return { tienePracticos: true, componentesPracticosActivos: list };
     }
-    return [];
-  }, [objetivos, tienePracticos, initialComponentesPracticos]);
+    if (hasInitialUntracked) {
+      return {
+        tienePracticos: true,
+        componentesPracticosActivos: initialComponentesPracticos,
+      };
+    }
+    return { tienePracticos: false, componentesPracticosActivos: [] as ComponentePracticoCatalogo[] };
+  }, [objetivos, initialTienePracticos, initialComponentesPracticos]);
 
   async function addSelectedCarreraAsObjetivo(): Promise<boolean> {
     if (!selectedCarreraId) return false;
@@ -403,11 +377,6 @@ export function EntrevistaInicial({
       try {
         const detalle = await apiClient.getExamenDetalle(accessToken, carrera.id);
         fetchedPracticos = detalle.componentes_practicos;
-        const hasPracticos = detalle.componentes_practicos.length > 0;
-        practicosByCarreraRef.current[carrera.id] = hasPracticos;
-        if (hasPracticos) {
-          setTienePracticos(true);
-        }
       } catch {
         // Non-blocking if detail lookup fails
       }
@@ -452,11 +421,7 @@ export function EntrevistaInicial({
   }
 
   function handleRemoveObjetivo(carreraIdTarget: string) {
-    setObjetivos((prev) => {
-      const next = prev.filter((o) => o.carrera_id !== carreraIdTarget);
-      recalcTienePracticos(next);
-      return next;
-    });
+    setObjetivos((prev) => prev.filter((o) => o.carrera_id !== carreraIdTarget));
   }
 
   function handleStepCuotaPractica(delta: -1 | 1) {

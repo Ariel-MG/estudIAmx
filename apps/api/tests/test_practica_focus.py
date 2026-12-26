@@ -18,7 +18,11 @@ from fastapi.testclient import TestClient
 
 from estudiamx_api.config import Settings
 from estudiamx_api.main import create_app
-from estudiamx_api.practica import actualizar_dominio_con_intento, es_atasco_tiempo
+from estudiamx_api.practica import (
+    actualizar_dominio_con_intento,
+    es_atasco_tiempo,
+    seleccionar_reactivos_sin_repeticion,
+)
 from estudiamx_api.repository import PostgresAspiranteRepository
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -99,6 +103,40 @@ def test_actualizar_dominio_attenuates_gain_on_atasco() -> None:
         dominio_actual=0.5, intentos_previos=4, es_correcto=False, atasco_tiempo=False
     )
     assert agil > atascado > 0.5 > fallido
+
+
+def test_seleccionar_reactivos_sin_repeticion_dedup_y_rondas() -> None:
+    candidatos = [
+        # Duplicados exactos de enunciado con distintos grupo_variacion_id (sim-*)
+        ("sim-ipn-fis-cin-01", "Un tren avanza 4 m/s  por 3 s.", "grp-ipn", False),
+        ("sim-uam-fis-cin-01", "un tren avanza 4 m/s por 3 s.", "grp-uam", False),
+        ("sim-unam-fis-cin-01", "Un tren avanza 4 m/s por 3 s.", "grp-unam", False),
+        # Base propia y variación del mismo grupo
+        ("fis-cai-base", "Esfera cae 3 s.", "grp-cai", False),
+        ("fis-cai-var1", "Esfera cae 4 s.", "grp-cai", True),
+        ("fis-cin-base", "Móvil acelera 5 s.", "grp-mrua", False),
+        ("fis-cin-var1", "Móvil acelera 3 s.", "grp-mrua", True),
+        # Variaciones simulacro con enunciado idéntico entre instituciones
+        ("sim-ipn-fis-cin-04", "Un tren avanza 10 m/s por 4 s.", "grp-ipn", True),
+        ("sim-uam-fis-cin-04", "Un tren avanza 10 m/s por 4 s.", "grp-uam", True),
+    ]
+    elegidos = seleccionar_reactivos_sin_repeticion(
+        candidatos,
+        limite=6,
+        enunciado_of=lambda r: r[1],
+        grupo_of=lambda r: r[2],
+        slug_of=lambda r: r[0],
+        es_variacion_of=lambda r: r[3],
+    )
+    slugs = [r[0] for r in elegidos]
+    assert slugs == [
+        "fis-cai-base",
+        "fis-cin-base",
+        "sim-ipn-fis-cin-01",
+        "fis-cai-var1",
+        "fis-cin-var1",
+        "sim-ipn-fis-cin-04",
+    ]
 
 
 # ---------------------------------------------------------------------------

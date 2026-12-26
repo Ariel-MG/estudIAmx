@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from estudiamx_api.diagnostico import calcular_dominio_tema, evaluar_brecha_objetivo
+from estudiamx_api.practica import seleccionar_reactivos_sin_repeticion
 from estudiamx_api.schemas import (
     AntiDeudaResponse,
     BloqueEstudioOut,
@@ -653,7 +654,7 @@ class PostgresStudyOpsMixin:
                     return None
                 materia_nombre = mrow[0]
 
-                # Seleccionar hasta 10 reactivos publicados distribuidos entre temas troncales
+                # Seleccionar hasta 10 reactivos publicados sin duplicados distribuidos entre temas
                 cur.execute(
                     """
                     SELECT
@@ -665,18 +666,29 @@ class PostgresStudyOpsMixin:
                         r.enunciado_md,
                         r.estimulo_tipo,
                         r.estimulo_contenido,
-                        r.opciones
+                        r.opciones,
+                        r.slug,
+                        r.grupo_variacion_id,
+                        r.es_variacion,
+                        t.orden AS tema_orden
                     FROM public.reactivos r
                     INNER JOIN public.temas t ON t.id = r.tema_id
                     INNER JOIN public.examenes_admision e ON e.id = r.examen_referencia_id
                     WHERE t.materia_id = %s
                       AND r.estado = 'publicado'
                     ORDER BY r.es_variacion ASC, t.orden ASC, r.slug ASC
-                    LIMIT 10
                     """,
                     (materia_id,),
                 )
-                rows = cur.fetchall()
+                rows = seleccionar_reactivos_sin_repeticion(
+                    cur.fetchall(),
+                    limite=10,
+                    enunciado_of=lambda r: str(r[5]),
+                    grupo_of=lambda r: r[10],
+                    slug_of=lambda r: str(r[9]),
+                    es_variacion_of=lambda r: bool(r[11]),
+                    orden_secundario_of=lambda r: int(r[12]),
+                )
                 if not rows:
                     return None
 

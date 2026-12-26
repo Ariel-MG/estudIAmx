@@ -10,6 +10,7 @@ from estudiamx_api.practica import (
     actualizar_dominio_con_intento,
     es_atasco_tiempo,
     estilo_etiqueta_examen,
+    seleccionar_reactivos_sin_repeticion,
 )
 from estudiamx_api.schemas import (
     CerrarPracticaRequest,
@@ -105,18 +106,27 @@ class PostgresPracticaOpsMixin:
                         r.enunciado_md,
                         r.estimulo_tipo,
                         r.estimulo_contenido,
-                        r.opciones
+                        r.opciones,
+                        r.slug,
+                        r.grupo_variacion_id,
+                        r.es_variacion
                     FROM public.reactivos r
                     INNER JOIN public.examenes_admision e ON e.id = r.examen_referencia_id
                     INNER JOIN public.instituciones i ON i.id = e.institucion_id
                     WHERE r.tema_id = %s
                       AND r.estado = 'publicado'
                     ORDER BY r.es_variacion ASC, r.slug ASC
-                    LIMIT %s
                     """,
-                    (req.tema_id, req.limite),
+                    (req.tema_id,),
                 )
-                rows = cur.fetchall()
+                rows = seleccionar_reactivos_sin_repeticion(
+                    cur.fetchall(),
+                    limite=req.limite,
+                    enunciado_of=lambda r: str(r[6]),
+                    grupo_of=lambda r: r[11],
+                    slug_of=lambda r: str(r[10]),
+                    es_variacion_of=lambda r: bool(r[12]),
+                )
                 if not rows:
                     return None
 

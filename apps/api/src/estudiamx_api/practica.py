@@ -1,5 +1,76 @@
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+from uuid import UUID
+
+
+def normalizar_enunciado(enunciado_md: str) -> str:
+    """Normaliza espacios y mayúsculas para detectar enunciados idénticos."""
+    return " ".join(enunciado_md.strip().lower().split())
+
+
+def seleccionar_reactivos_sin_repeticion[T](
+    candidatos: Sequence[T],
+    *,
+    limite: int,
+    enunciado_of: Callable[[T], str],
+    grupo_of: Callable[[T], UUID | str | None],
+    slug_of: Callable[[T], str],
+    es_variacion_of: Callable[[T], bool],
+    orden_secundario_of: Callable[[T], int] | None = None,
+) -> list[T]:
+    """Selecciona hasta `limite` reactivos determinísticamente sin repetir enunciados.
+
+    1. Prioriza reactivos base sobre variaciones, banco propio no `sim-*` sobre copias
+       `sim-*`, orden secundario (p. ej. orden de Tema en Diagnóstico) y slug.
+    2. Nunca incluye dos reactivos con el mismo enunciado normalizado (aunque tengan
+       distinto `id` o `grupo_variacion_id` por institución).
+    3. Selecciona por rondas (máximo uno por `grupo_variacion_id` por ronda) para
+       evitar variaciones consecutivas del mismo concepto cuando hay variedad.
+    """
+    if limite <= 0 or not candidatos:
+        return []
+
+    def sort_key(item: T) -> tuple[bool, bool, int, str]:
+        slug = slug_of(item)
+        return (
+            es_variacion_of(item),
+            slug.startswith("sim-"),
+            orden_secundario_of(item) if orden_secundario_of is not None else 0,
+            slug,
+        )
+
+    ordenados = sorted(candidatos, key=sort_key)
+
+    # Deduplicación estricta por enunciado normalizado conservando el mejor candidato.
+    unicos: list[T] = []
+    enunciados_vistos: set[str] = set()
+    for item in ordenados:
+        clave = normalizar_enunciado(enunciado_of(item))
+        if clave in enunciados_vistos:
+            continue
+        enunciados_vistos.add(clave)
+        unicos.append(item)
+
+    seleccionados: list[T] = []
+    pendientes = unicos
+    while pendientes and len(seleccionados) < limite:
+        grupos_en_ronda: set[UUID | str] = set()
+        siguiente_ronda: list[T] = []
+        for item in pendientes:
+            if len(seleccionados) >= limite:
+                break
+            grupo = grupo_of(item)
+            if grupo is None or grupo not in grupos_en_ronda:
+                seleccionados.append(item)
+                if grupo is not None:
+                    grupos_en_ronda.add(grupo)
+            else:
+                siguiente_ronda.append(item)
+        pendientes = siguiente_ronda
+
+    return seleccionados
+
 
 def es_atasco_tiempo(
     *,

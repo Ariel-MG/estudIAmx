@@ -885,7 +885,9 @@ TipoContextoMaia = Literal[
     "patron_fallo",
     "punto_control",
     "reactivo",
+    "reactivo_acierto",
     "tema",
+    "ensenar_tema",
     "ayuda_pantalla",
     "material_personal",
 ]

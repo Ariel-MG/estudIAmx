@@ -135,7 +135,7 @@ class MaiaService:
         """Reserva en servidor el siguiente turno del mini-hilo. Lanza si la consulta no procede
         (Reactivo en Simulacro, hilo agotado o ajeno) sin llamar al modelo."""
         ctx = solicitud.contexto
-        if ctx.tipo == "reactivo" and ctx.en_simulacro:
+        if ctx.tipo in ("reactivo", "reactivo_acierto") and ctx.en_simulacro:
             raise ConsultaNoPermitida(MENSAJE_SIMULACRO)
         return self._hilos.reservar_turno(
             aspirante_id=aspirante_id,

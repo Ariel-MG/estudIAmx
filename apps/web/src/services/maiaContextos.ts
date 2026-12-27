@@ -109,6 +109,48 @@ export function contextoReactivoRevisado(
   };
 }
 
+export function contextoReactivoAcierto(
+  reactivo: PracticaReactivo,
+  titulo: string,
+  elegida: string,
+  revision: RegistrarIntentoResponse,
+): ContextoMaia {
+  return {
+    tipo: 'reactivo_acierto',
+    titulo,
+    referencia_id: reactivo.id,
+    detalle: lineas(
+      `Enunciado: ${reactivo.enunciado_md}`,
+      ...reactivo.opciones.map((o) => `${o.clave}) ${o.texto_md}`),
+      `El Aspirante acertó con el inciso ${elegida.trim()} (correcta: ${revision.respuesta_correcta}).`,
+      `Explicación de la correcta: ${revision.explicacion_correcta_md}`,
+      `Desarrollo: ${revision.desarrollo_paso_a_paso_md}`,
+    ),
+  };
+}
+
+export function contextoEnsenarTema(params: {
+  temaId: string;
+  materiaNombre: string;
+  temaNombre: string;
+  ficha?: FichaConceptoItem | null;
+}): ContextoMaia {
+  const { temaId, materiaNombre, temaNombre, ficha } = params;
+  return {
+    tipo: 'ensenar_tema',
+    titulo: `${materiaNombre} · ${temaNombre}`,
+    referencia_id: temaId,
+    detalle: lineas(
+      `Materia: ${materiaNombre}`,
+      `Tema: ${temaNombre}`,
+      ficha && `Idea central (Ficha de concepto): ${ficha.idea_central}`,
+      ficha?.formula_latex && `Fórmula clave: ${ficha.formula_latex}`,
+      ficha && `Ejemplo resuelto: ${ficha.ejemplo_resuelto_md}`,
+      ficha && `Error típico de examen: ${ficha.error_tipico}`,
+    ),
+  };
+}
+
 export function contextoPuntoControl(
   reporte: ReporteObjetivoDiagnostico,
   materias: DiagnosticoMateriaResumen[],

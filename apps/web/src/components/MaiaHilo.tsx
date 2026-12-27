@@ -25,6 +25,10 @@ interface MaiaHiloProps {
    * MaIA no tiene presencia permanente (DESIGN.md §6.1); solo aparece al pedirla.
    */
   discreto?: boolean;
+  /** Abre el panel de inicio (útil en vistas dedicadas como Enseñar a MaIA). */
+  inicialmenteAbierto?: boolean;
+  /** Oculta el botón de cerrar cuando el panel vive abierto dentro de su propia vista. */
+  ocultarCerrar?: boolean;
 }
 
 interface CopiaContexto {
@@ -32,11 +36,27 @@ interface CopiaContexto {
   titulo: string;
   sugerencia?: string;
   campo?: string;
+  guia?: string;
+  accionEnviar?: string;
 }
 
 const COPIA: Record<TipoContextoMaia, CopiaContexto> = {
   reactivo: { disparador: 'Preguntar a MaIA sobre este paso', titulo: 'Duda sobre este paso' },
+  reactivo_acierto: {
+    disparador: 'Explicar por qué a MaIA',
+    titulo: 'Explica tu respuesta',
+    guia: 'Explícalo con tus propias palabras: ¿por qué es correcta y con qué concepto o ejemplo la asociaste?',
+    campo: 'Tu explicación y asociación',
+    accionEnviar: 'Enviar explicación',
+  },
   tema: { disparador: 'Preguntar a MaIA sobre este Tema', titulo: 'Duda sobre el Tema' },
+  ensenar_tema: {
+    disparador: 'Empezar a enseñar este Tema a MaIA',
+    titulo: 'Enseñar a MaIA',
+    guia: 'Explica este Tema con tus propias palabras. MaIA validará lo correcto, corregirá imprecisiones y te hará preguntas puntuales.',
+    campo: 'Tu explicación del Tema',
+    accionEnviar: 'Enviar explicación',
+  },
   patron_fallo: {
     disparador: 'Pedir a MaIA la síntesis del patrón',
     titulo: 'Síntesis del patrón',
@@ -62,7 +82,9 @@ const COPIA: Record<TipoContextoMaia, CopiaContexto> = {
 
 const LIMITE_POR_DEFECTO: Record<TipoContextoMaia, number> = {
   reactivo: 5,
+  reactivo_acierto: 4,
   tema: 5,
+  ensenar_tema: 5,
   patron_fallo: 3,
   punto_control: 3,
   entrevista_cierre: 3,
@@ -80,14 +102,22 @@ interface Entrada {
   completa: boolean;
 }
 
-export function MaiaHilo({ contexto, accessToken, stream, etiqueta, discreto = false }: MaiaHiloProps) {
+export function MaiaHilo({
+  contexto,
+  accessToken,
+  stream,
+  etiqueta,
+  discreto = false,
+  inicialmenteAbierto = false,
+  ocultarCerrar = false,
+}: MaiaHiloProps) {
   const baseId = useId();
   const panelId = `${baseId}-panel`;
   const tituloId = `${baseId}-titulo`;
   const campoId = `${baseId}-campo`;
   const copia = COPIA[contexto.tipo];
 
-  const [abierto, setAbierto] = useState(false);
+  const [abierto, setAbierto] = useState(inicialmenteAbierto);
   const [entradas, setEntradas] = useState<Entrada[]>([]);
   const [borrador, setBorrador] = useState('');
   const [transmitiendo, setTransmitiendo] = useState(false);
@@ -113,9 +143,12 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta, discreto = f
     requestAnimationFrame(() => disparadorRef.current?.focus());
   }, []);
 
-  useFocusSecondaryLayer(abierto, cerrar);
+  useFocusSecondaryLayer(abierto && !ocultarCerrar, cerrar);
 
-  if (!stream || (contexto.tipo === 'reactivo' && contexto.en_simulacro)) {
+  if (
+    !stream ||
+    ((contexto.tipo === 'reactivo' || contexto.tipo === 'reactivo_acierto') && contexto.en_simulacro)
+  ) {
     return null;
   }
   const streamFn = stream;
@@ -258,17 +291,23 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta, discreto = f
           </h3>
           <p className="maia-hilo__contexto">{contexto.titulo}</p>
         </div>
-        <button
-          type="button"
-          className="btn icon text"
-          aria-label="Cerrar mini-hilo de MaIA"
-          aria-expanded="true"
-          aria-controls={panelId}
-          onClick={cerrar}
-        >
-          <Icon name="close" />
-        </button>
+        {!ocultarCerrar && (
+          <button
+            type="button"
+            className="btn icon text"
+            aria-label="Cerrar mini-hilo de MaIA"
+            aria-expanded="true"
+            aria-controls={panelId}
+            onClick={cerrar}
+          >
+            <Icon name="close" />
+          </button>
+        )}
       </header>
+
+      {copia.guia && entradas.length === 0 && (
+        <p className="caption maia-hilo__guia">{copia.guia}</p>
+      )}
 
       {entradas.length > 0 && (
         <ol className="maia-hilo__entradas">
@@ -359,7 +398,7 @@ export function MaiaHilo({ contexto, accessToken, stream, etiqueta, discreto = f
               </button>
             ) : (
               <button type="submit" className="btn primary" disabled={!borrador.trim()}>
-                Preguntar
+                {copia.accionEnviar ?? 'Preguntar'}
               </button>
             )}
           </div>

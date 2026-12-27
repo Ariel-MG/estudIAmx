@@ -6,6 +6,7 @@ import { ApiClient, AspirantePerfil, TemaPreferido } from '../types/auth';
 import { CatalogoExplorer } from './CatalogoExplorer';
 import { CuadernoErroresView } from './CuadernoErroresView';
 import { DiagnosticoView } from './DiagnosticoView';
+import { EnsenarMaiaView } from './EnsenarMaiaView';
 import { EntrevistaInicial } from './EntrevistaInicial';
 import { Icon, IconName } from './Icon';
 import { PlanEstudioView } from './PlanEstudioView';
@@ -301,6 +302,8 @@ export function CuentaShell({
               apiClient={apiClient}
               onFocusChange={setInFocusMode}
             />
+          ) : selectedItem.id === 'practica-ensenar' ? (
+            <EnsenarMaiaView accessToken={accessToken} apiClient={apiClient} />
           ) : selectedItem.id === 'errores-cola' ? (
             <CuadernoErroresView
               accessToken={accessToken}

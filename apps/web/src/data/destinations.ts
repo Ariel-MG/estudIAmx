@@ -103,6 +103,18 @@ export const DESTINATIONS: DestinationConfig[] = [
           'Simulacro completo con reloj oficial, mapa de respuestas, bandera de revisión y resumen desacoplado.',
         details: [],
       },
+      {
+        id: 'practica-ensenar',
+        title: 'Enseñar a MaIA',
+        subtitle: 'Explicación activa · Tema',
+        statusLabel: 'Disponible',
+        statusKind: 'done',
+        summary:
+          'Explica un Tema con tus propias palabras para que MaIA valide tu comprensión y corrija imprecisiones.',
+        details: [
+          'Sesión acotada de hasta 5 turnos anclada a un Tema canónico y su Ficha de concepto.',
+        ],
+      },
     ],
   },
   {

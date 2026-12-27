@@ -28,7 +28,7 @@ import { MaiaHilo } from './MaiaHilo';
 import { MathContent, SafeCuratedImage, SafeSvgStimulus } from './MathContent';
 import { PausedSessionCard } from './PausedSessionCard';
 import { ReactivoOpciones, estadoOpcionRevisada, feedbackNoSe } from './ReactivoOpciones';
-import { contextoReactivoRevisado } from '../services/maiaContextos';
+import { contextoReactivoAcierto, contextoReactivoRevisado } from '../services/maiaContextos';
 
 interface PracticaFocusViewProps {
   accessToken: string;
@@ -690,15 +690,28 @@ export function PracticaFocusView({
 
           {revision && (
             <MaiaHilo
-              key={reactivo.id}
+              key={
+                revision.resultado.es_correcto && revision.opcionElegida !== null
+                  ? `${reactivo.id}-acierto`
+                  : `${reactivo.id}-revision`
+              }
               accessToken={accessToken}
               stream={apiClient.streamMaiaHilo}
-              contexto={contextoReactivoRevisado(
-                reactivo,
-                ficha?.tema_nombre ?? reactivo.estilo_etiqueta ?? 'Reactivo',
-                revision.opcionElegida,
-                revision.resultado,
-              )}
+              contexto={
+                revision.resultado.es_correcto && revision.opcionElegida !== null
+                  ? contextoReactivoAcierto(
+                      reactivo,
+                      ficha?.tema_nombre ?? reactivo.estilo_etiqueta ?? 'Reactivo',
+                      revision.opcionElegida,
+                      revision.resultado,
+                    )
+                  : contextoReactivoRevisado(
+                      reactivo,
+                      ficha?.tema_nombre ?? reactivo.estilo_etiqueta ?? 'Reactivo',
+                      revision.opcionElegida,
+                      revision.resultado,
+                    )
+              }
             />
           )}
 

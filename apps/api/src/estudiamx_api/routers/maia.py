@@ -57,7 +57,7 @@ def enviar_mensaje_maia(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Las consultas sobre Material personal se hacen desde ese PDF.",
         )
-    if ctx.tipo == "reactivo":
+    if ctx.tipo in ("reactivo", "reactivo_acierto"):
         # El servidor decide si hay un Simulacro en curso; no se confía en el cliente.
         bloqueados = repo.reactivos_en_simulacro_en_curso(claims.sub)
         if bloqueados is not None and (

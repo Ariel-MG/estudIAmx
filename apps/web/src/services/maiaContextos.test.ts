@@ -4,6 +4,7 @@ import {
   contextoEntrevistaCierre,
   contextoMaterial,
   contextoPatron,
+  contextoReactivoAcierto,
   contextoReactivoRevisado,
   contextoTema,
 } from './maiaContextos';
@@ -118,5 +119,47 @@ describe('constructores de contexto de MaIA', () => {
     });
     expect(conOpcion.detalle).toContain('Elegiste: A. Correcta: B.');
     expect(conOpcion.detalle).toContain('Explicación del inciso elegido: 3 es incorrecto.');
+  });
+
+  it('arma el contexto reactivo_acierto con el inciso acertado, opciones y desarrollo', () => {
+    const reactivo = {
+      id: 'r-2',
+      tema_id: 't-1',
+      examen_referencia_nombre: 'UAM División CAD',
+      estilo_etiqueta: 'Estilo UAM',
+      num_incisos: 4,
+      tiempo_objetivo_seg: 60,
+      enunciado_md: 'Calcula $3 + 2$.',
+      estimulo_tipo: 'ninguno' as const,
+      estimulo_contenido: null,
+      opciones: [
+        { clave: 'A', texto_md: '4' },
+        { clave: 'B', texto_md: '5' },
+      ],
+    };
+    const revision = {
+      intento_id: 'int-2',
+      client_intento_id: 'c-2',
+      ya_registrado: false,
+      es_correcto: true,
+      atasco_tiempo: false,
+      respuesta_correcta: 'B',
+      explicacion_elegida_md: 'Correcto.',
+      explicacion_correcta_md: 'Porque $3 + 2 = 5$.',
+      desarrollo_paso_a_paso_md: 'Suma tres y dos.',
+      dominio_tema_actualizado: 0.7,
+      entrada_error_id: null,
+    };
+
+    const ctx = contextoReactivoAcierto(reactivo, 'Aritmética', ' B ', revision);
+    expect(ctx.tipo).toBe('reactivo_acierto');
+    expect(ctx.titulo).toBe('Aritmética');
+    expect(ctx.referencia_id).toBe('r-2');
+    expect(ctx.detalle).toContain('Enunciado: Calcula $3 + 2$.');
+    expect(ctx.detalle).toContain('A) 4');
+    expect(ctx.detalle).toContain('B) 5');
+    expect(ctx.detalle).toContain('El Aspirante acertó con el inciso B (correcta: B).');
+    expect(ctx.detalle).toContain('Explicación de la correcta: Porque $3 + 2 = 5$.');
+    expect(ctx.detalle).toContain('Desarrollo: Suma tres y dos.');
   });
 });

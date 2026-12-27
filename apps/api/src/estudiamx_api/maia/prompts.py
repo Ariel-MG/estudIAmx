@@ -11,7 +11,9 @@ LIMITE_TURNOS: dict[TipoContextoMaia, int] = {
     "patron_fallo": 3,
     "punto_control": 3,
     "reactivo": 5,
+    "reactivo_acierto": 4,
     "tema": 5,
+    "ensenar_tema": 5,
     "ayuda_pantalla": 3,
     "material_personal": 5,
 }
@@ -38,9 +40,27 @@ INSTRUCCIONES_CONTEXTO: dict[TipoContextoMaia, str] = {
         "Responde en 2 a 4 líneas: el paso que no se entendió, la regla y por qué el "
         "distractor es trampa."
     ),
+    "reactivo_acierto": (
+        "Contexto: el Aspirante acertó un Reactivo en Práctica y explica con sus propias "
+        "palabras por qué eligió esa opción y con qué concepto o ejemplo la asoció. "
+        "Evalúa la comprensión real, nunca exijas una redacción literal ni memorizada. "
+        "Responde en 2 a 4 líneas: confirma qué parte de su razonamiento y asociación es "
+        "sólida; si no mencionó con qué lo asoció, pregúntale en una línea con qué regla, "
+        "imagen o ejemplo lo vincula para fijarlo; si su explicación revela acierto por azar "
+        "o una premisa imprecisa, corrige el paso con claridad sin usar la palabra 'fallaste'."
+    ),
     "tema": (
         "Contexto: duda puntual sobre un Tema o su Ficha de concepto. Responde en 2 a 4 "
         "líneas con la idea concreta y, si ayuda, un mini ejemplo."
+    ),
+    "ensenar_tema": (
+        "Contexto: sesión acotada (hasta 5 turnos) donde el Aspirante te explica un Tema "
+        "con sus propias palabras para consolidar su dominio. Contrasta su explicación con "
+        "la Ficha de concepto y el contexto del Tema sin exigir redacción literal. "
+        "Responde en 2 a 4 líneas: señala con precisión qué explicó bien, corrige cualquier "
+        "imprecisión o vacío conceptual sin usar 'fallaste' y haz una sola pregunta puntual "
+        "para que afine o conecte el concepto. Si ya cubrió los puntos clave o es el cierre "
+        "del hilo, resume en 2 a 3 líneas qué quedó claro y qué conviene repasar."
     ),
     "patron_fallo": (
         "Contexto: síntesis de un Patrón de fallo calculado por el motor. Escribe como "

@@ -1173,24 +1173,25 @@ describe('estudIAmx Web Shell & Auth', () => {
     await user.click(await screen.findByRole('button', { name: 'Iniciar práctica en modo foco' }));
     await screen.findByText('Estilo UAM');
 
-    // En Foco no hay ayuda de pantalla; la duda sobre el Reactivo aparece tras verificar
+    // En Foco no hay ayuda de pantalla; la interacción de MaIA aparece tras verificar
     expect(screen.queryByRole('button', { name: '¿Cómo uso esta pantalla?' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Preguntar a MaIA sobre este paso/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Explicar por qué a MaIA/i })).toBeNull();
     await user.click(screen.getByRole('radio', { name: /^Opción B\b/ }));
     await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
-    await user.click(
-      await screen.findByRole('button', { name: /Preguntar a MaIA sobre este paso/i }),
+    await user.click(await screen.findByRole('button', { name: /Explicar por qué a MaIA/i }));
+    await user.type(
+      screen.getByLabelText(/tu explicación y asociación/i),
+      'Elegí B porque se asocia con la definición del concepto.',
     );
-    await user.type(screen.getByLabelText(/tu duda/i), '¿Por qué es la B?');
-    await user.click(screen.getByRole('button', { name: /^preguntar$/i }));
+    await user.click(screen.getByRole('button', { name: /^enviar explicación$/i }));
 
     expect(await screen.findByText(/MaIA no está disponible por ahora/i)).toBeInTheDocument();
-    expect(solicitudes[0].contexto.tipo).toBe('reactivo');
-    expect(solicitudes[0].contexto.detalle).toContain('Elegiste: B');
+    expect(solicitudes[0].contexto.tipo).toBe('reactivo_acierto');
+    expect(solicitudes[0].contexto.detalle).toContain('inciso B');
 
     // Con MaiaHilo abierto en Foco: primer Escape cierra MaIA sin abrir guarda ni salir
     await user.keyboard('{Escape}');
-    expect(screen.queryByLabelText(/tu duda/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/tu explicación y asociación/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.querySelector('.shell-app.focus')).not.toBeNull();
     expect(apiClient.cerrarPractica).not.toHaveBeenCalled();

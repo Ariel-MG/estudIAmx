@@ -207,9 +207,93 @@ describe('PracticaFocusView · contrato de Modo Foco', () => {
     await user.click(screen.getByRole('button', { name: 'Preguntar' }));
     await waitFor(() => expect(apiClient.streamMaiaHilo).toHaveBeenCalled());
     const maiaReq = (apiClient.streamMaiaHilo as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    expect(maiaReq.contexto.tipo).toBe('reactivo');
     expect(maiaReq.contexto.detalle).toContain('No sé');
     expect(maiaReq.contexto.detalle).not.toContain('null');
     expect(maiaReq.contexto.detalle).not.toContain('Explicación del inciso elegido');
+  });
+
+  it('tras un acierto ofrece "Explicar por qué a MaIA", muestra guía de explicación/asociación y envía contexto reactivo_acierto', async () => {
+    const user = userEvent.setup();
+    const apiClient = createPracticaApiStub({
+      streamMaiaHilo: vi.fn(async function* () {
+        yield { tipo: 'inicio' as const, hilo_id: 'h-acierto', limite_turnos: 4, turno: 1 };
+        yield { tipo: 'fragmento' as const, texto: 'Tu razonamiento es sólido.' };
+        yield { tipo: 'fin' as const, truncado: false, turnos_restantes: 3 };
+      }),
+    });
+
+    render(
+      <PracticaFocusView
+        accessToken="tok"
+        apiClient={apiClient}
+        onFocusChange={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('option', { name: 'Matemáticas · Aritmética básica' });
+    await user.click(screen.getByRole('button', { name: 'Iniciar práctica en modo foco' }));
+    await screen.findByText('Estilo UAM');
+
+    await user.click(screen.getByRole('radio', { name: /Opción B/i }));
+    await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
+
+    expect(await screen.findByText('Correcto.')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Preguntar a MaIA sobre este paso' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Explicar por qué a MaIA' }));
+    expect(
+      screen.getByText(/Explícalo con tus propias palabras: ¿por qué es correcta y con qué/i),
+    ).toBeInTheDocument();
+
+    const campo = screen.getByLabelText('Tu explicación y asociación');
+    await user.type(campo, 'Porque al juntar una unidad con otra da dos; lo asocié con monedas.');
+    await user.click(screen.getByRole('button', { name: 'Enviar explicación' }));
+
+    await waitFor(() => expect(apiClient.streamMaiaHilo).toHaveBeenCalled());
+    const maiaReq = (apiClient.streamMaiaHilo as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    expect(maiaReq.contexto.tipo).toBe('reactivo_acierto');
+    expect(maiaReq.contexto.referencia_id).toBe('r-1');
+    expect(maiaReq.contexto.detalle).toContain('inciso B');
+    expect(maiaReq.pregunta).toContain('lo asocié con monedas');
+  });
+
+  it('tras un fallo sigue mostrando "Preguntar a MaIA sobre este paso" con contexto reactivo', async () => {
+    const user = userEvent.setup();
+    const apiClient = createPracticaApiStub();
+
+    render(
+      <PracticaFocusView
+        accessToken="tok"
+        apiClient={apiClient}
+        onFocusChange={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('option', { name: 'Matemáticas · Aritmética básica' });
+    await user.click(screen.getByRole('button', { name: 'Iniciar práctica en modo foco' }));
+    await screen.findByText('Estilo UAM');
+
+    await user.click(screen.getByRole('radio', { name: /Opción A/i }));
+    await user.click(screen.getByRole('button', { name: 'Verificar respuesta' }));
+
+    expect(await screen.findByText('Revisa este procedimiento.')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Explicar por qué a MaIA' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Preguntar a MaIA sobre este paso' }));
+    const campo = screen.getByLabelText('Tu duda sobre esta vista');
+    await user.type(campo, '¿Por qué no es A?');
+    await user.click(screen.getByRole('button', { name: 'Preguntar' }));
+
+    await waitFor(() => expect(apiClient.streamMaiaHilo).toHaveBeenCalled());
+    const maiaReq = (apiClient.streamMaiaHilo as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    expect(maiaReq.contexto.tipo).toBe('reactivo');
+    expect(maiaReq.contexto.referencia_id).toBe('r-1');
+    expect(maiaReq.contexto.detalle).toContain('Elegiste: A. Correcta: B.');
   });
 
   it('encola el intento "No sé" con opcion_elegida null sin conexión y lo sincroniza al volver la red', async () => {

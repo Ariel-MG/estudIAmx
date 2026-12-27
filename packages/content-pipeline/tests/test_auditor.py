@@ -1,7 +1,15 @@
 from __future__ import annotations
 
-from estudiamx_content.auditor import DeterministicOfflineAuditor, detectar_familia_modelo
+from estudiamx_content.auditor import (
+    REFERENCIA_ESTIMULO_VISUAL_PATTERN,
+    DeterministicOfflineAuditor,
+    detectar_familia_modelo,
+    es_svg_valido,
+    es_url_imagen_segura,
+)
+from estudiamx_content.generator import obtener_reactivos_ola_1
 from estudiamx_content.models import OpcionReactivo, ReactivoDraft
+from estudiamx_content.simulacros_generator import obtener_reactivos_simulacros_ola_1
 
 
 def _base_draft(**overrides: object) -> ReactivoDraft:
@@ -88,3 +96,88 @@ def test_auditor_rechaza_svg_inseguro_con_script() -> None:
     res = auditor.auditar(draft)
     assert res.aprobado is False
     assert any("scripts" in e for e in res.errores)
+
+
+def test_auditor_valida_formato_svg_e_imagen_curada() -> None:
+    auditor = DeterministicOfflineAuditor()
+
+    # SVG válido con <title> o aria-label pasa en svg e imagen_curada
+    svg_ok = '<svg xmlns="http://www.w3.org/2000/svg" aria-label="Esquema"><rect width="10" height="10"/></svg>'
+    assert auditor.auditar(_base_draft(estimulo_tipo="svg", estimulo_contenido=svg_ok)).aprobado is True
+    assert auditor.auditar(_base_draft(estimulo_tipo="imagen_curada", estimulo_contenido=svg_ok)).aprobado is True
+
+    # URLs seguras pasan en imagen_curada pero no en svg
+    for url in ("/images/lamina.png", "https://cdn.estudiamx.mx/lamina.webp", "http://localhost/lamina.jpg"):
+        assert auditor.auditar(_base_draft(estimulo_tipo="imagen_curada", estimulo_contenido=url)).aprobado is True
+        res_svg = auditor.auditar(_base_draft(estimulo_tipo="svg", estimulo_contenido=url))
+        assert res_svg.aprobado is False
+
+    # SVG sin <title> ni aria-label falla
+    svg_sin_acc = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>'
+    assert auditor.auditar(_base_draft(estimulo_tipo="svg", estimulo_contenido=svg_sin_acc)).aprobado is False
+    assert auditor.auditar(_base_draft(estimulo_tipo="imagen_curada", estimulo_contenido=svg_sin_acc)).aprobado is False
+
+    # Contenido arbitrario o URL insegura falla en imagen_curada
+    for malo in ("lamina-talud.png", "//evil.example/x.png", "javascript:alert(1)", "   "):
+        res = auditor.auditar(_base_draft(estimulo_tipo="imagen_curada", estimulo_contenido=malo))
+        assert res.aprobado is False
+
+
+def test_auditor_rechaza_enunciado_que_pide_lamina_con_estimulo_ninguno() -> None:
+    auditor = DeterministicOfflineAuditor()
+
+    enunciados_invalidos = (
+        "Observa el perfil arquitectónico de la lámina y selecciona el sistema constructivo correcto.",
+        "Con base en la siguiente imagen, identifica la estructura celular señalada.",
+        "Analiza el diagrama de fuerzas y determina la aceleración neta del bloque.",
+        "Según la figura mostrada, ¿cuál es el valor del ángulo marcado?",
+        "Revisa el esquema de perspectiva lineal e indica qué representa la línea punteada.",
+    )
+    for enunciado in enunciados_invalidos:
+        res = auditor.auditar(_base_draft(estimulo_tipo="ninguno", estimulo_contenido=None, enunciado_md=enunciado))
+        assert res.aprobado is False, f"Debió rechazar enunciado sin estímulo: {enunciado}"
+        assert any("estimulo_tipo es 'ninguno'" in e for e in res.errores)
+
+    # Usos literarios/no visuales de 'figura' siguen permitidos con estimulo_tipo='ninguno'
+    enunciado_literario = "¿Qué figura retórica aparece en el verso: 'Sus ojos eran dos luceros en la noche'?"
+    res_lit = auditor.auditar(
+        _base_draft(estimulo_tipo="ninguno", estimulo_contenido=None, enunciado_md=enunciado_literario)
+    )
+    assert res_lit.aprobado is True
+
+
+def test_ola1_estimulos_visuales_son_svg_valido_o_url_segura() -> None:
+    corpus = [*obtener_reactivos_ola_1(), *obtener_reactivos_simulacros_ola_1()]
+    visuales = [r for r in corpus if r.estimulo_tipo in ("svg", "imagen_curada")]
+    imagenes_curadas = [r for r in visuales if r.estimulo_tipo == "imagen_curada"]
+
+    assert len(visuales) > 0
+    assert len(imagenes_curadas) >= 8
+
+    for r in visuales:
+        assert r.estimulo_contenido and r.estimulo_contenido.strip(), (
+            f"{r.slug} ({r.estimulo_tipo}) tiene estimulo_contenido vacío"
+        )
+        contenido = r.estimulo_contenido.strip()
+        if r.estimulo_tipo == "svg":
+            assert es_svg_valido(contenido), (
+                f"{r.slug} tiene estimulo_tipo='svg' pero no es un <svg> válido con <title> o aria-label"
+            )
+        else:
+            assert es_svg_valido(contenido) or es_url_imagen_segura(contenido), (
+                f"{r.slug} tiene estimulo_tipo='imagen_curada' pero su contenido no es un <svg> válido ni URL segura"
+            )
+
+
+def test_ola1_reactivos_sin_estimulo_no_piden_observar_lamina() -> None:
+    auditor = DeterministicOfflineAuditor()
+    corpus = [*obtener_reactivos_ola_1(), *obtener_reactivos_simulacros_ola_1()]
+    sin_estimulo = [r for r in corpus if r.estimulo_tipo == "ninguno"]
+
+    assert len(sin_estimulo) > 0
+    for r in sin_estimulo:
+        assert not REFERENCIA_ESTIMULO_VISUAL_PATTERN.search(r.enunciado_md), (
+            f"{r.slug} tiene estimulo_tipo='ninguno' pero su enunciado pide observar un estímulo visual: {r.enunciado_md}"
+        )
+        res = auditor.auditar(r)
+        assert res.aprobado is True, f"{r.slug} falló auditoría de Capa 2: {res.errores}"

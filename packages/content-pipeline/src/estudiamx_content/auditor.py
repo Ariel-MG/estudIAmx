@@ -41,6 +41,40 @@ EMOJI_PATTERN = re.compile(
     flags=re.UNICODE,
 )
 
+_SUSTANTIVO_VISUAL = (
+    r"(?:l[aá]mina|imagen|diagrama|esquema|gr[aá]fica|ilustraci[oó]n"
+    r"|figura(?!\s+(?:ret[oó]rica|literaria|hist[oó]rica|pol[ií]tica|cumbre|central|clave|p[uú]blica)\b))"
+)
+
+REFERENCIA_ESTIMULO_VISUAL_PATTERN = re.compile(
+    rf"(?:"
+    rf"\b(?:observa|mira|analiza|revisa|examina|consulta|ve)\b[^.?!]{{0,60}}\b{_SUSTANTIVO_VISUAL}\b"
+    rf"|\b(?:en|de|seg[uú]n|con\s+base\s+en)\s+(?:la|el|esta|este)\s+(?:siguiente\s+)?{_SUSTANTIVO_VISUAL}\b"
+    rf"|\b(?:la|el)\s+siguiente\s+{_SUSTANTIVO_VISUAL}\b"
+    rf")",
+    flags=re.IGNORECASE,
+)
+
+
+def es_svg_valido(contenido: str) -> bool:
+    """Verifica que el contenido sea un SVG inline bien delimitado y accesible (<title> o aria-label)."""
+    limpio = contenido.strip()
+    lower = limpio.lower()
+    if not lower.startswith("<svg") or "</svg>" not in lower:
+        return False
+    return "<title>" in lower or "aria-label=" in lower
+
+
+def es_url_imagen_segura(contenido: str) -> bool:
+    """Verifica que el contenido sea una URL segura (ruta relativa '/' o http(s)://) sin espacios."""
+    limpio = contenido.strip()
+    if not limpio or any(ch.isspace() for ch in limpio):
+        return False
+    lower = limpio.lower()
+    if lower.startswith("javascript:") or limpio.startswith("//"):
+        return False
+    return limpio.startswith("/") or lower.startswith(("https://", "http://"))
+
 
 def detectar_familia_modelo(nombre_modelo: str) -> str:
     """Normaliza el nombre de un modelo a su familia de proveedor/arquitectura."""
@@ -152,9 +186,30 @@ class DeterministicOfflineAuditor(AuditorIA):
             if not reactivo.estimulo_contenido or not reactivo.estimulo_contenido.strip():
                 errores.append("estimulo_tipo distinto de 'ninguno' requiere estimulo_contenido.")
             elif reactivo.estimulo_tipo in ("svg", "imagen_curada"):
-                contenido_lower = reactivo.estimulo_contenido.lower()
-                if "<script" in contenido_lower or "onload=" in contenido_lower or "onerror=" in contenido_lower:
+                contenido = reactivo.estimulo_contenido.strip()
+                contenido_lower = contenido.lower()
+                if (
+                    "<script" in contenido_lower
+                    or "onload=" in contenido_lower
+                    or "onerror=" in contenido_lower
+                    or "javascript:" in contenido_lower
+                ):
                     errores.append("El estímulo SVG contiene scripts o manejadores de eventos prohibidos.")
+                elif reactivo.estimulo_tipo == "svg":
+                    if not es_svg_valido(contenido):
+                        errores.append(
+                            "El estímulo 'svg' debe ser un <svg> válido con <title> o aria-label."
+                        )
+                elif not (es_svg_valido(contenido) or es_url_imagen_segura(contenido)):
+                    errores.append(
+                        "El estímulo 'imagen_curada' debe ser un <svg> válido (con <title> o aria-label) "
+                        "o una URL segura ('/', 'https://', 'http://')."
+                    )
+        elif REFERENCIA_ESTIMULO_VISUAL_PATTERN.search(enunciado):
+            errores.append(
+                "El enunciado pide observar una lámina, imagen, figura, diagrama o esquema, "
+                "pero estimulo_tipo es 'ninguno'."
+            )
 
         return Layer2Result(
             aprobado=len(errores) == 0,

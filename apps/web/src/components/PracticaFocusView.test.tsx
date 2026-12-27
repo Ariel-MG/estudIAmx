@@ -341,4 +341,58 @@ describe('PracticaFocusView · contrato de Modo Foco', () => {
       ]),
     );
   });
+
+  it('renderiza un estímulo inline <svg> cuando estimulo_tipo es imagen_curada', async () => {
+    const user = userEvent.setup();
+    const taludTableroSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 140"><rect x="40" y="30" width="240" height="40" fill="none" stroke="currentColor" stroke-width="2"/><text x="160" y="55" text-anchor="middle">Talud-tablero</text></svg>';
+
+    const apiClient = createPracticaApiStub({
+      iniciarPractica: vi.fn(async () => ({
+        practica_sesion_id: 'ps-svg-curada',
+        tema_id: 'tema-1',
+        tema_nombre: 'Arquitectura mesoamericana',
+        bloque_id: null,
+        ficha_disponible: false,
+        reactivos: [
+          {
+            id: 'r-svg-1',
+            tema_id: 'tema-1',
+            examen_referencia_nombre: 'UAM División CAD',
+            estilo_etiqueta: 'Estilo UAM',
+            num_incisos: 4,
+            tiempo_objetivo_seg: 60,
+            enunciado_md: 'Identifica el sistema constructivo mostrado en la lámina.',
+            estimulo_tipo: 'imagen_curada' as const,
+            estimulo_contenido: taludTableroSvg,
+            opciones: [
+              { clave: 'A', texto_md: 'Talud-tablero teotihuacano' },
+              { clave: 'B', texto_md: 'Arco ojival gótico' },
+              { clave: 'C', texto_md: 'Bóveda de cañón romana' },
+              { clave: 'D', texto_md: 'Orden jónico griego' },
+            ],
+          },
+        ],
+      })),
+    });
+
+    const { container } = render(
+      <PracticaFocusView
+        accessToken="tok"
+        apiClient={apiClient}
+        onFocusChange={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('option', { name: 'Matemáticas · Aritmética básica' });
+    await user.click(screen.getByRole('button', { name: 'Iniciar práctica en modo foco' }));
+    await screen.findByText('Identifica el sistema constructivo mostrado en la lámina.');
+
+    const figure = container.querySelector('figure.stimulus-box');
+    expect(figure).not.toBeNull();
+    expect(figure).toHaveAttribute('aria-label', 'Imagen curada de apoyo para el reactivo');
+    const svg = figure?.querySelector('.stimulus-svg svg');
+    expect(svg).not.toBeNull();
+    expect(screen.getByText('Talud-tablero')).toBeInTheDocument();
+  });
 });

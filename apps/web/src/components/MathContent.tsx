@@ -134,6 +134,10 @@ interface SafeCuratedImageProps {
 
 export function SafeCuratedImage({ src, alt }: SafeCuratedImageProps) {
   const trimmed = src.trim();
+  if (/^<svg\b/i.test(trimmed)) {
+    return <SafeSvgStimulus svgMarkup={trimmed} label={alt} />;
+  }
+
   const isSafe =
     trimmed.startsWith('/') ||
     trimmed.startsWith('https://') ||

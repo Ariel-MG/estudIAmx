@@ -344,10 +344,16 @@ class PostgresPatronesOpsMixin:
             reajuste=reajuste, calendario=recargado.calendario if recargado else None
         )
 
-    def aplicar_reajustes_automaticos(self, aspirante_id: UUID) -> None:
+    def aplicar_reajustes_automaticos(
+        self, aspirante_id: UUID, *, hoy: date | None = None
+    ) -> None:
         """Reajuste en dos velocidades, perezoso al abrir Plan o Patrones:
-        - micro-ajuste semanal si pasó una semana desde el último (o desde el primer Plan);
+        - rotación automática al cambiar la semana calendario (cerrando bloques pasados
+          no completados como omitidos) o micro-ajuste semanal si pasó una semana desde
+          el último (o desde el primer Plan);
         - propuesta de revisión estructural cada ~4 semanas (queda pendiente de confirmar)."""
+        fecha_hoy = hoy or date.today()
+        lunes_actual = fecha_hoy - timedelta(days=fecha_hoy.weekday())
         with self._pool.connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT to_regclass('public.reajustes_plan')")
@@ -370,14 +376,35 @@ class PostgresPatronesOpsMixin:
                         EXISTS (SELECT 1 FROM public.reajustes_plan
                           WHERE aspirante_id = %(a)s AND tipo = 'revision_estructural'
                             AND estado = 'pendiente_confirmacion'),
+                        (SELECT MAX(semana_inicio) FROM public.calendarios_semanales
+                          WHERE aspirante_id = %(a)s),
                         now()
                     """,
                     {"a": aspirante_id},
                 )
-                inicio_plan, ultimo_micro, ultima_rev, rev_pendiente, ahora = cur.fetchone()
+                (
+                    inicio_plan,
+                    ultimo_micro,
+                    ultima_rev,
+                    rev_pendiente,
+                    ultima_semana,
+                    ahora,
+                ) = cur.fetchone()
                 if inicio_plan is not None:
-                    if ahora - (ultimo_micro or inicio_plan) >= INTERVALO_MICRO:
-                        self._micro_ajuste_in_tx(cur, aspirante_id, hoy=date.today())
+                    cambio_semana = ultima_semana is not None and ultima_semana < lunes_actual
+                    if cambio_semana:
+                        cur.execute(
+                            """
+                            UPDATE public.bloques_estudio
+                            SET estado = 'omitido', updated_at = now()
+                            WHERE aspirante_id = %s
+                              AND estado = 'planeado'
+                              AND fecha < %s
+                            """,
+                            (aspirante_id, lunes_actual),
+                        )
+                    if cambio_semana or ahora - (ultimo_micro or inicio_plan) >= INTERVALO_MICRO:
+                        self._micro_ajuste_in_tx(cur, aspirante_id, hoy=fecha_hoy)
                     if not rev_pendiente and ahora - (ultima_rev or inicio_plan) >= INTERVALO_ESTRUCTURAL:
                         self._proponer_revision_in_tx(cur, aspirante_id)
             conn.commit()

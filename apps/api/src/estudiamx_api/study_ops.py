@@ -358,7 +358,55 @@ class PostgresStudyOpsMixin:
                 dias_sin_actividad = max(0, (ref - last_activity).days)
                 pausa_larga = dias_sin_actividad >= 7
 
-                calendario = self._load_calendario_by_id(cur, cal_id)
+                lunes_ref = ref - timedelta(days=ref.weekday())
+                if semana_inicio < lunes_ref:
+                    cur.execute("SELECT to_regclass('public.reajustes_plan')")
+                    has_reajustes = cur.fetchone()
+                    if has_reajustes and has_reajustes[0] is not None:
+                        cur.execute(
+                            "SELECT pg_advisory_xact_lock(hashtext('reajustes:' || %s::text))",
+                            (aspirante_id,),
+                        )
+                        micro = self._micro_ajuste_in_tx(cur, aspirante_id, hoy=ref)  # type: ignore[attr-defined]
+                        calendario = (
+                            micro.calendario
+                            if micro is not None and micro.calendario is not None
+                            else self._load_calendario_by_id(cur, cal_id)
+                        )
+                    else:
+                        plan_gen = self._calcular_plan_in_tx(cur, aspirante_id, hoy=ref)  # type: ignore[attr-defined]
+                        if plan_gen is not None:
+                            cur.execute(
+                                """
+                                SELECT id
+                                FROM public.planes_estudio
+                                WHERE aspirante_id = %s AND estado <> 'archivado'
+                                ORDER BY created_at DESC
+                                LIMIT 1
+                                """,
+                                (aspirante_id,),
+                            )
+                            prow = cur.fetchone()
+                            if prow is not None:
+                                self._reescribir_semana_in_tx(  # type: ignore[attr-defined]
+                                    cur,
+                                    aspirante_id,
+                                    prow[0],
+                                    plan_gen,
+                                    resumen=plan_gen.resumen_ajuste,
+                                )
+                                recargado = self._load_plan_y_calendario(cur, aspirante_id)  # type: ignore[attr-defined]
+                                calendario = (
+                                    recargado.calendario
+                                    if recargado is not None
+                                    else self._load_calendario_by_id(cur, cal_id)
+                                )
+                            else:
+                                calendario = self._load_calendario_by_id(cur, cal_id)
+                        else:
+                            calendario = self._load_calendario_by_id(cur, cal_id)
+                else:
+                    calendario = self._load_calendario_by_id(cur, cal_id)
             conn.commit()
 
         return AntiDeudaResponse(
